@@ -817,7 +817,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211j').then(({ montar }) => {
+    import('./coord3d.js?v=20261211k').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {
@@ -880,24 +880,27 @@
 
   function inasistencias(d) {
     const asis = d.eventos.filter((e) => e.tipo === 'asistencia');
-    const dias = [...new Set(asis.map((e) => e.fecha))];
+    const ses = (e) => e.ses || e.fecha; // dos sesiones el mismo día se distinguen por su PDF (matutina, vespertina, solemne)
+    const dias = [...new Set(asis.map(ses))];
     // Por llamado: ausente, con licencia o presente en cada pase de lista. Por sesión (un día): asistió (presente en
     // todos los llamados en que no tenía licencia), parcial (presente en unos y ausente en otros: llegó tarde o se fue),
     // faltó (ausente en todos) o con licencia (solo licencias). Las constancias del acta ya vienen aplicadas.
+    const total = Object.fromEntries(dias.map((f) => [f, { a: 0, q: 0, l: 0, n: 0 }]));
     const filas = d.parlamentarios.map((m, i) => {
       const ll = { a: 0, l: 0, n: 0 }, se = { a: 0, q: 0, l: 0, n: 0 };
       for (const f of dias) {
         let p = 0, a = 0, l = 0;
         for (const e of asis) {
-          if (e.fecha !== f) continue;
+          if (ses(e) !== f) continue;
           const v = e.v[i];
           if (v === '-') continue;
           if (v === 'a') a++; else if (LICENCIA.includes(v)) l++; else p++;
         }
         ll.a += a; ll.l += l; ll.n += p + a + l;
         if (!p && !a && !l) continue;
-        se.n++;
-        if (a && p) se.q++; else if (a) se.a++; else if (!p) se.l++;
+        const k = a && p ? 'q' : a ? 'a' : !p ? 'l' : '';
+        se.n++; total[f].n++;
+        if (k) { se[k]++; total[f][k]++; }
       }
       return { m, llamado: ll, sesion: se };
     });
@@ -944,7 +947,15 @@
       <div id="llamado" class="llamado-detalle" aria-live="polite"></div>`;
     d.asisLlamados = asis;
     d.asisMin = val.indexOf(Math.min(...val));
-    return { barras, serie, n: asis.length };
+    // Una barra por sesión: faltaron, asistencia parcial y licencias sobre quienes figuran; el resto asistió completa.
+    const porSesion = dias.map((f) => {
+      const x = total[f], w = (k) => (100 * x[k] / x.n).toFixed(1), fe = f.slice(0, 10), turno = f.slice(11);
+      const completa = x.n - x.a - x.q - x.l;
+      return `<div class="fila-barra"><a href="#/${d.c}/sesion/${fe}">${fecha(fe)}${turno ? ` <span class="meta">(${esc(turno)})</span>` : ''}</a><div class="barra ancha apilada" title="${completa} asistieron toda la sesión, ${x.q} en parte, ${x.a} faltaron y ${x.l} con licencia, de ${x.n}"><i style="width:${w('a')}%" class="aus"></i><i style="width:${w('q')}%" class="par"></i><i style="width:${w('l')}%" class="lic"></i></div><b>${pctN(completa / x.n)}</b></div>`;
+    }).join('');
+    const sesiones = `<p class="meta"><span class="punto aus-l"></span> Faltaron <span class="punto par-l"></span> Asistencia parcial <span class="punto lic-l"></span> Licencias · el resto asistió toda la sesión (la cifra de la derecha).</p>
+      <div class="barras por-sesion">${porSesion}</div>`;
+    return { barras, serie, sesiones, n: asis.length, nSes: dias.length };
   }
 
   const DOC = { agenda: 'Agenda', temas: 'Temas tratados', acta: 'Acta', diario: 'Diario de los Debates' };
@@ -960,7 +971,7 @@
       const f = filas[s.sigla], x = f.a / f.n;
       return `<tr${x >= 0.5 ? ' class="alerta"' : ''}><td><span class="punto" style="background:${s.color}"></span> ${esc(s.nombre)}</td><td class="n">${f.n}</td><td class="n">${f.p}</td><td class="n">${f.a}</td><td class="n">${f.l}</td><td class="n">${pct(f.a, f.n)}${x >= 0.5 ? ' ⚑' : ''}</td></tr>`;
     }).join('');
-    const docs = (d.documentos[e.fecha] || []).map(([t, u, ver]) => `<li><a href="${esc(u)}">${DOC[t] || t}${ver ? ` (${esc(ver)})` : ''}</a></li>`).join('');
+    const docs = (d.documentos[e.fecha] || []).map(([t, u, ver, etq]) => `<li><a href="${esc(u)}">${DOC[t] || t}${etq ? ` · ${esc(etq)}` : ''}${ver ? ` (${esc(ver)})` : ''}</a></li>`).join('');
     const vots = d.votaciones.filter((v) => v.fecha === e.fecha);
     const n = cuenta(e);
     return `<h3>${fecha(e.fecha)}, ${esc(e.hora)}</h3>
@@ -1024,7 +1035,10 @@
       ${co.matriz}` : '<p class="meta">Todavía no hay votaciones sustantivas suficientes.</p>'}
       ${titulo('h2', 'Asistencia en cada llamado', `<p>Porcentaje de parlamentarios presentes en cada uno de los ${ina.n} llamados de asistencia del periodo (todas las sesiones), con las constancias de asistencia del acta ya aplicadas; las licencias cuentan como no presentes.</p><p>El detalle se abre en el llamado con menos asistencia. ⚑ marca las bancadas con la mitad o más de sus miembros ausentes sin licencia: el registro no dice por qué, por eso se muestran la agenda y lo que se votó ese día.</p>`)}
       <p class="meta">Elige un punto (o usa las flechas) para ver quiénes faltaron, la agenda de la sesión y lo que se votó ese día.</p>
-      ${ina.serie}      ${titulo('h2', 'Más inasistencias', '<p>Los quince parlamentarios con más inasistencias del periodo. Las licencias se muestran aparte y no cuentan como inasistencias.</p><p><b>Por sesión</b>: cada día de sesión cuenta una vez. <b>Faltó</b> si figura ausente en todos los llamados de asistencia de ese día; <b>asistencia parcial</b> si estuvo presente en unos y ausente en otros (llegó tarde o se fue antes). Así una sesión con muchos llamados no pesa más que otra.</p><p><b>Por llamado</b>: cada pase de lista cuenta una vez; quien llega tarde o se va antes suma una ausencia por cada llamado que se perdió.</p><p><b>Número</b>: sesiones o llamados. <b>Porcentaje</b>: sobre los que le tocaron (quien se incorporó después tiene menos); solo entran quienes figuran en al menos 3 sesiones o 10 llamados.</p><p><b>Constancias</b>: quien figura ausente en el reporte de asistencia pero tiene constancia de asistencia en el acta de la sesión («más los senadores…, cuya constancia dejó la Presidencia») cuenta como presente en ese llamado (el de la hora que indica el acta o, si no la indica, el primero del día en que figuraba ausente). Un llamado impreso dos veces se cuenta una vez.</p><p>Una ausencia en un pase de lista dice que no estaba en ese momento, no que la falta sea injustificada. La sigla es la bancada actual, según la última acta.</p>')}
+      ${ina.serie}
+      ${titulo('h2', 'Asistencia por sesión', `<p>Cada una de las ${ina.nSes} sesiones con llamados de asistencia, sobre los parlamentarios que figuran en ella. <b>Asistió toda la sesión</b>: presente en todos los llamados en que no tenía licencia (la cifra de la derecha). <b>Asistencia parcial</b>: presente en unos y ausente en otros (llegó tarde o se fue antes). <b>Faltó</b>: ausente en todos. <b>Licencia</b>: solo licencias.</p><p>Con las constancias de asistencia del acta ya aplicadas. Si hubo dos sesiones el mismo día (matutina y vespertina, o una solemne), cuentan aparte.</p>`)}
+      ${ina.sesiones}
+      ${titulo('h2', 'Más inasistencias', '<p>Los quince parlamentarios con más inasistencias del periodo. Las licencias se muestran aparte y no cuentan como inasistencias.</p><p><b>Por sesión</b>: cada sesión cuenta una vez (si hubo dos el mismo día, matutina y vespertina o una solemne, cuentan aparte). <b>Faltó</b> si figura ausente en todos los llamados de asistencia de esa sesión; <b>asistencia parcial</b> si estuvo presente en unos y ausente en otros (llegó tarde o se fue antes). Así una sesión con muchos llamados no pesa más que otra.</p><p><b>Por llamado</b>: cada pase de lista cuenta una vez; quien llega tarde o se va antes suma una ausencia por cada llamado que se perdió.</p><p><b>Número</b>: sesiones o llamados. <b>Porcentaje</b>: sobre los que le tocaron (quien se incorporó después tiene menos); solo entran quienes figuran en al menos 3 sesiones o 10 llamados.</p><p><b>Constancias</b>: quien figura ausente en el reporte de asistencia pero tiene constancia de asistencia en el acta de la sesión («más los senadores…, cuya constancia dejó la Presidencia») cuenta como presente en ese llamado (el de la hora que indica el acta o, si no la indica, el primero del día en que figuraba ausente). Un llamado impreso dos veces se cuenta una vez.</p><p>Una ausencia en un pase de lista dice que no estaba en ese momento, no que la falta sea injustificada. La sigla es la bancada actual, según la última acta.</p>')}
       ${ina.barras}
       ${await visitasCamara(d)}`;
   }

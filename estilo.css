@@ -213,3 +213,5 @@ a.sigla:hover { box-shadow: none; background: #f4f4f7; }
 @media (max-width: 700px) { .vis-tops.cuatro { grid-template-columns: 1fr; } }
 [data-ina-vista] .fila-barra { grid-template-columns: minmax(160px, 260px) 1fr 190px; }
 @media (max-width: 600px) { [data-ina-vista] .fila-barra { grid-template-columns: 1fr 160px; } }
+.por-sesion .fila-barra { grid-template-columns: minmax(150px, 220px) 1fr 50px; }
+@media (max-width: 600px) { .por-sesion .fila-barra { grid-template-columns: 1fr 50px; } }

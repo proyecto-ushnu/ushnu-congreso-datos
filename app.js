@@ -519,6 +519,55 @@
     pintar();
   }
 
+  async function bancadas(c, s) {
+    const d = await cargar(c), f = await cargarFicha(c);
+    const miembrosDe = (x) => d.parlamentarios.filter((m) => m.bancada === x);
+    const lista = d.siglas.map((x) => [x.sigla, miembrosDe(x.sigla).length]).filter(([, n]) => n).sort((a, b) => b[1] - a[1]);
+    if (!lista.length) return '<p>Sin datos de bancadas.</p>';
+    if (!lista.some(([x]) => x === s)) s = lista[0][0];
+    const sel = `<nav class="bancadas-sel" aria-label="Elegir bancada">${lista.map(([x, n]) => `<a href="#/${c}/bancadas/${encodeURIComponent(x)}" ${x === s ? 'aria-current="page"' : ''}><span class="punto" style="background:${d.color[x]}"></span>${esc(nombreSigla(d, x))} <span class="meta">${n}</span></a>`).join('')}</nav>`;
+    const ms = miembrosDe(s);
+    const sum = (fn) => ms.reduce((a, m) => a + fn(m), 0);
+    const asis = sum((m) => m.asis.p) / Math.max(sum((m) => m.asis.n), 1);
+    const coinc = sum((m) => m.coinc) / Math.max(sum((m) => m.compar), 1);
+    const act = (m) => (f.actividad || {})[m.id] || [];
+    const proyectosB = new Set(ms.flatMap((m) => act(m).map((x) => x[0])));
+    const principales = new Set(ms.flatMap((m) => act(m).filter((x) => x[1] === 'autor principal').map((x) => x[0])));
+    // Coincidencia con las demás bancadas, en todas las votaciones sustantivas.
+    const co = coincidencias(d, d.votaciones.filter((e) => e.sust));
+    const otras = co.activas.filter((x) => x !== s && co.par[s + '|' + x]).map((x) => [x, co.par[s + '|' + x][0] / co.par[s + '|' + x][1], co.par[s + '|' + x][1]]).sort((a, b) => b[1] - a[1]);
+    // Llamados con la mitad o más de la bancada ausente sin licencia (bancada de cada acta).
+    const llamados = d.eventos.filter((e) => e.tipo === 'asistencia').map((e) => {
+      let n = 0, a = 0;
+      for (let i = 0; i < e.v.length; i++) if (e.v[i] !== '-' && d.sigla(e, i) === s) { n++; if (e.v[i] === 'a') a++; }
+      return { e, n, a };
+    }).filter((x) => x.n && x.a / x.n >= 0.5);
+    const antes = d.parlamentarios.filter((m) => m.bancada !== s && m.tramos.some((t) => t.sigla === s));
+    const vis = (f.visitas.bancadas || {})[s];
+    const res = f.visitas.resumen || {};
+    const filas = ms.slice().sort((a, b) => a.nombre.localeCompare(b.nombre, 'es')).map((m) => `<tr><td><a href="#/${c}/p/${m.id}">${esc(m.nombre)}</a></td>
+      <td class="n">${pct(m.asis.p, m.asis.n)}</td><td class="n">${pct(m.coinc, m.compar)}</td><td class="n">${act(m).length}</td><td class="n">${res[m.id] ? res[m.id][0] + res[m.id][1] : 0}</td></tr>`).join('');
+    return `${titulo('h1', `${CAMARAS[c]}: bancadas`, `<p>Miembros: parlamentarios cuya última acta los registra en esta bancada. Quien se cambió de bancada cuenta en la actual y aparece en «Antes en esta bancada» de la anterior.</p>
+        <p><b>Asistencia</b>: presentes sobre los llamados de asistencia en que figuran sus miembros (las licencias cuentan como no presentes). <b>Votó con su bancada</b>: votos de sus miembros iguales a la mayoría del resto de la bancada, en votaciones con Sí, No o Abstención. <b>Coincidencia con otras bancadas</b>: votaciones sustantivas de todo el periodo en que la mayoría de esta bancada votó como la de la otra.</p>
+        <p><b>Iniciativas</b>: proyectos de ley distintos que firmó al menos un miembro actual, según el SPLEY.</p>`)}
+      ${sel}
+      <h2><span class="punto" style="background:${d.color[s]}"></span> ${esc(nombreSigla(d, s))}</h2>
+      <ul class="indicadores"><li><b>${ms.length}</b> miembros<span>según la última acta de cada uno</span></li>
+        <li><b>${pctN(asis)}</b> asistencia<span>en ${sum((m) => m.asis.n)} registros de asistencia de sus miembros</span></li>
+        <li><b>${pctN(coinc)}</b> votó con su bancada<span>en ${sum((m) => m.compar)} votos de sus miembros</span></li>
+        <li><b>${proyectosB.size}</b> iniciativas firmadas<span>${principales.size} con un miembro como autor principal · SPLEY al ${leido(f.actualizado)}</span></li></ul>
+      <div class="dos-col"><div>${titulo('h3', 'Coincidencia con otras bancadas', '<p>Votaciones sustantivas de todo el periodo en que la mayoría de esta bancada votó como la mayoría de la otra.</p>')}
+        <div class="barras">${otras.map(([x, v, t]) => `<div class="fila-barra"><a href="#/${c}/bancadas/${encodeURIComponent(x)}">${esc(nombreSigla(d, x))}</a><div class="barra ancha" title="${Math.round(v * t)} de ${t} votaciones"><i style="width:${(v * 100).toFixed(1)}%;background:${d.color[x]}"></i></div><b>${pctN(v)}</b></div>`).join('') || '<p class="meta">Sin votaciones suficientes.</p>'}</div></div>
+        <div>${titulo('h3', 'Llamados con media bancada ausente', '<p>Llamados de asistencia en que la mitad o más de los miembros de la bancada (según esa acta) figuran ausentes sin licencia. El registro no dice por qué: abre la sesión para ver la agenda y lo que se votó.</p>')}
+        ${llamados.length ? `<ul class="lista compacta">${llamados.slice(-12).reverse().map((x) => `<li><a href="#/${c}/sesion/${x.e.fecha}">${fecha(x.e.fecha)}, ${esc(x.e.hora)}</a> <span class="meta">${x.a} de ${x.n} ausentes</span></li>`).join('')}</ul>${llamados.length > 12 ? `<p class="meta">Se muestran los 12 más recientes de ${llamados.length}.</p>` : ''}` : '<p class="meta">Ninguno.</p>'}</div></div>
+      ${vis ? `${titulo('h2', 'Visitas a sus miembros', AYUDA_TOPS)}
+        <p class="meta">${vis.visitas.toLocaleString('es-PE')} visitas registradas con ${vis.parlamentarios} de sus miembros o sus despachos.</p>
+        <div class="vis-tops"><div><h3>Entidades declaradas más frecuentes</h3>${listaTop(d, vis.entidades, false)}</div><div><h3>Visitantes más frecuentes</h3>${listaTop(d, vis.visitantes, false)}</div></div>` : ''}
+      <h2>Miembros</h2>
+      <div class="tabla"><table><thead><tr><th>Parlamentario</th><th class="n">Asistencia</th><th class="n">Votó con su bancada</th><th class="n">Iniciativas</th><th class="n">Visitas</th></tr></thead><tbody>${filas}</tbody></table></div>
+      ${antes.length ? `<p class="meta">Antes en esta bancada: ${antes.map((m) => `<a href="#/${c}/p/${m.id}">${esc(m.nombre)}</a> (ahora ${esc(m.bancada)})`).join('; ')}.</p>` : ''}`;
+  }
+
   async function estado(c) {
     const d = await cargar(c);
     const fechas = [...new Set(d.eventos.map((e) => e.fecha))];
@@ -766,7 +815,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211f').then(({ montar }) => {
+    import('./coord3d.js?v=20261211g').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {
@@ -806,7 +855,25 @@
       const x = t ? c / t : 0;
       return `<td class="n celda" style="background:${tono(x)};color:${x > 0.55 ? '#fff' : 'var(--tinta)'}" title="${a} y ${b} votaron igual (mayoría de cada bancada) en ${c} de ${t} votaciones">${t ? pctN(x) : '—'}</td>`;
     }).join('')}${(() => { const x = coh[a][0] / coh[a][1]; return `<td class="cohesion" title="${nombre(a)}: ${coh[a][0]} de ${coh[a][1]} votos con la mayoría de su bancada"><div class="coh-in"><div class="barra"><i style="width:${(x * 100).toFixed(1)}%;background:${d.color[a]}"></i></div><b>${pctN(x)}</b></div></td>`; })()}</tr>`).join('');
-    return { matriz: `<div class="tabla"><table class="matriz"><thead><tr><th></th>${activas.map((s) => `<th class="n" title="${nombre(s)}">${s}</th>`).join('')}<th class="cohesion">Cohesión interna</th></tr></thead><tbody>${celdas}</tbody></table></div>` };
+    return { matriz: `<div class="tabla"><table class="matriz"><thead><tr><th></th>${activas.map((s) => `<th class="n" title="${nombre(s)}">${s}</th>`).join('')}<th class="cohesion">Cohesión interna</th></tr></thead><tbody>${celdas}</tbody></table></div>`, par, coh, activas };
+  }
+
+  const sigla = (d, s) => (s ? `<a class="sigla" href="#/${d.c}/bancadas/${encodeURIComponent(s)}" style="--c:${d.color[s] || '#999'}" title="${esc(nombreSigla(d, s))}">${esc(s)}</a>` : '');
+
+  // Visitantes o entidades más frecuentes: [texto, visitas, parlamentarios, [siglas]] (calculado al publicar).
+  function listaTop(d, items, conBancadas) {
+    if (!items || !items.length) return '<p class="meta">Sin datos.</p>';
+    return `<ol class="top-lista">${items.map(([t, n, np, bs]) => `<li><span class="top-lista__t">${esc(t)}</span>
+      <span class="meta">${n} ${n === 1 ? 'visita' : 'visitas'}${np > 1 ? ` · a ${np} parlamentarios` : ''}</span>${conBancadas && bs.length ? `<span class="top-lista__b">${bs.map((b) => sigla(d, b)).join('')}</span>` : ''}</li>`).join('')}</ol>`;
+  }
+  const AYUDA_TOPS = '<p>Ingresos registrados en el <a href="https://wb2server.congreso.gob.pe/regvisitastransparencia/">registro de visitas del Congreso</a> con un parlamentario o con su despacho (no se cuentan los invitados a eventos). La entidad es la que declaró cada visitante, tal como la escribió: no se unen variantes («MINSA» y «Ministerio de Salud» cuentan aparte) y se omiten las vacías o «sin institución». Los visitantes se cuentan por nombre: dos homónimos se sumarían.</p><p>Las visitas se atribuyen a la bancada actual de cada parlamentario (la de su última acta). «A más bancadas»: quienes visitaron a parlamentarios de más bancadas distintas (al menos dos), luego a más parlamentarios. Una visita no dice qué se trató ni prueba influencia.</p>';
+  async function visitasCamara(d) {
+    const v = (await cargarFicha(d.c)).visitas, k = v.camara;
+    if (!k || !k.visitas) return '';
+    return `${titulo('h2', 'Visitas a los parlamentarios', AYUDA_TOPS)}
+      <p class="meta">${k.visitas.toLocaleString('es-PE')} visitas registradas con ${k.parlamentarios} parlamentarios o sus despachos.</p>
+      <div class="vis-tops cuatro"><div><h3>Entidades declaradas más frecuentes</h3>${listaTop(d, k.entidades, true)}</div><div><h3>Visitantes más frecuentes</h3>${listaTop(d, k.visitantes, true)}</div>
+      <div><h3>Entidades que visitaron más bancadas</h3>${listaTop(d, k.entidades_bancadas, true)}</div><div><h3>Visitantes que visitaron más bancadas</h3>${listaTop(d, k.visitantes_bancadas, true)}</div></div>`;
   }
 
   function inasistencias(d) {
@@ -815,9 +882,25 @@
       let a = 0, l = 0, n = 0;
       for (const e of asis) { const v = e.v[i]; if (v === '-') continue; n++; if (v === 'a') a++; else if (LICENCIA.includes(v)) l++; }
       return { m, a, l, n };
-    }).sort((x, y) => (y.a - x.a) || (y.l - x.l)).slice(0, 15);
-    const max = Math.max(...filas.map((f) => f.a + f.l), 1);
-    const barras = filas.map((f) => `<div class="fila-barra"><a href="#/${d.c}/p/${f.m.id}">${esc(f.m.nombre)}</a><div class="barra ancha apilada" title="${f.a} ausencias y ${f.l} licencias en ${f.n} llamados de asistencia"><i style="width:${(100 * f.a / max).toFixed(1)}%" class="aus"></i><i style="width:${(100 * f.l / max).toFixed(1)}%" class="lic"></i></div><b>${f.a}${f.l ? ` <span class="meta">+ ${f.l} lic.</span>` : ''}</b></div>`).join('');
+    });
+    // Porcentaje sobre los llamados en que figura; con menos de MIN_LLAMADOS (p. ej. quien entró hace poco) no se ordena por porcentaje.
+    const MIN_LLAMADOS = 10;
+    const porNum = filas.slice().sort((x, y) => (y.a - x.a) || (y.l - x.l)).slice(0, 15);
+    const porPct = filas.filter((f) => f.n >= MIN_LLAMADOS).sort((x, y) => (y.a / y.n - x.a / x.n) || (y.l / y.n - x.l / x.n)).slice(0, 15);
+    const lista = (fs, enPct) => {
+      const max = enPct ? Math.max(...fs.map((f) => (f.a + f.l) / f.n), 0.01) : Math.max(...fs.map((f) => f.a + f.l), 1);
+      return fs.map((f) => {
+        const ua = enPct ? f.a / f.n : f.a, ul = enPct ? f.l / f.n : f.l;
+        const valor = enPct ? `${pctN(ua)}${f.l ? ` <span class="meta">+ ${pctN(ul)} lic.</span>` : ''}` : `${f.a}${f.l ? ` <span class="meta">+ ${f.l} lic.</span>` : ''}`;
+        return `<div class="fila-barra"><span class="nom-b"><a href="#/${d.c}/p/${f.m.id}">${esc(f.m.nombre)}</a>${sigla(d, f.m.bancada)}</span><div class="barra ancha apilada" title="${f.a} ausencias y ${f.l} licencias en ${f.n} llamados de asistencia"><i style="width:${(100 * ua / max).toFixed(1)}%" class="aus"></i><i style="width:${(100 * ul / max).toFixed(1)}%" class="lic"></i></div><b>${valor}</b></div>`;
+      }).join('');
+    };
+    const barras = `<div class="botones" role="group" aria-label="Unidad"><button type="button" class="boton" data-ina="num" aria-pressed="true">Número</button><button type="button" class="boton" data-ina="pct" aria-pressed="false">Porcentaje</button></div>
+      <div class="barras" data-ina-vista="num">${lista(porNum, false)}</div><div class="barras" data-ina-vista="pct" hidden>${lista(porPct, true)}</div>`;
+    despues.push(() => document.querySelectorAll('[data-ina]').forEach((b) => b.addEventListener('click', () => {
+      document.querySelectorAll('[data-ina]').forEach((x) => x.setAttribute('aria-pressed', x === b));
+      document.querySelectorAll('[data-ina-vista]').forEach((x) => { x.hidden = x.dataset.inaVista !== b.dataset.ina; });
+    })));
     // Asistencia de cada llamado: puntos unidos; cada punto se puede elegir (ratón, toque o teclado).
     const W = 640, H = 200, m = 30, mi = 48;
     const xs = (k) => mi + (k / Math.max(asis.length - 1, 1)) * (W - mi - m), ys = (x) => H - m - x * (H - 2 * m);
@@ -909,9 +992,10 @@
       ${co.matriz}` : '<p class="meta">Todavía no hay votaciones sustantivas suficientes.</p>'}
       ${titulo('h2', 'Asistencia en cada llamado', `<p>Porcentaje de parlamentarios presentes en cada uno de los ${ina.n} llamados de asistencia del periodo (todas las sesiones); las licencias cuentan como no presentes.</p><p>El detalle se abre en el llamado con menos asistencia. ⚑ marca las bancadas con la mitad o más de sus miembros ausentes sin licencia: el registro no dice por qué, por eso se muestran la agenda y lo que se votó ese día.</p>`)}
       <p class="meta">Elige un punto (o usa las flechas) para ver quiénes faltaron, la agenda de la sesión y lo que se votó ese día.</p>
-      ${ina.serie}      ${titulo('h2', 'Más inasistencias', '<p>Los quince parlamentarios con más ausencias en los llamados de asistencia del periodo. Las licencias se muestran aparte y no cuentan como ausencias.</p>')}
+      ${ina.serie}      ${titulo('h2', 'Más inasistencias', '<p>Los quince parlamentarios con más ausencias en los llamados de asistencia del periodo. Las licencias se muestran aparte y no cuentan como ausencias.</p><p><b>Número</b>: llamados en que figura ausente. <b>Porcentaje</b>: ausencias sobre los llamados en que figura (quien se incorporó después tiene menos llamados); solo entran quienes figuran en al menos 10.</p><p>La sigla es la bancada actual, según la última acta.</p>')}
       <p class="meta"><span class="punto aus-l"></span> Ausencias <span class="punto lic-l"></span> Licencias.</p>
-      <div class="barras">${ina.barras}</div>`;
+      ${ina.barras}
+      ${await visitasCamara(d)}`;
   }
 
   // Metodología en una cajita (?) junto al título: popover nativo, se cierra con Escape o clic fuera.
@@ -933,7 +1017,7 @@
   function subnav(c, sec) {
     const nav = document.getElementById('sub');
     if (!c) { nav.hidden = true; return; }
-    const secciones = [['analisis', 'Análisis'], ['parlamentarios', 'Parlamentarios'], ['', 'Sesiones'], ['estado', 'Estado de los datos'], ['composicion', 'Composición']];
+    const secciones = [['analisis', 'Análisis'], ['parlamentarios', 'Parlamentarios'], ['bancadas', 'Bancadas'], ['', 'Sesiones'], ['estado', 'Estado de los datos'], ['composicion', 'Composición']];
     nav.innerHTML = `<div>${secciones.map(([k, t]) => `<a href="#/${c}${k ? '/' + k : ''}"${k === sec ? ' class="activo" aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
     nav.hidden = false;
   }
@@ -956,6 +1040,7 @@
       else if (sec === 'parlamentarios') html = await parlamentarios(c);
       else if (sec === 'p') html = await parlamentario(c, arg, modo);
       else if (sec === 'estado') html = await estado(c);
+      else if (sec === 'bancadas') html = await bancadas(c, arg);
       else if (sec === 'analisis') html = await analisis(c, arg, modo);
       else html = noHay();
     } catch (err) {

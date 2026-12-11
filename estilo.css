@@ -185,3 +185,29 @@ tr.alerta td { background: #fff4d6; }
 .vis-tops ol { list-style: none; padding-left: 0; counter-reset: top; }
 .vis-tops li::before { counter-increment: top; content: counter(top); color: var(--gris); min-width: 1.1em; }
 .vis-tops li button { flex: 1; }
+/* Sigla de bancada como etiqueta enlazada */
+.sigla { display: inline-block; margin-left: 6px; padding: 0 6px; border-radius: 4px; border: 1px solid var(--c); border-left-width: 4px; font-size: .72rem; font-weight: 700; color: var(--tinta); line-height: 1.5; vertical-align: 1px; white-space: nowrap; }
+a.sigla:hover { box-shadow: none; background: #f4f4f7; }
+.nom-b { display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px; }
+.fila-barra.pct b { min-width: 0; }
+/* Más frecuentes con bancadas */
+.top-lista { list-style: none; padding: 0; margin: 0; counter-reset: top; }
+.top-lista li { display: grid; grid-template-columns: 1.3em 1fr; column-gap: 6px; padding: 6px 0; border-bottom: 1px solid var(--linea); }
+.top-lista li::before { counter-increment: top; content: counter(top); color: var(--gris); grid-row: span 3; }
+.top-lista__t { font-weight: 600; color: var(--tinta); }
+.top-lista__b { margin-top: 3px; }
+.top-lista__b .sigla { margin: 0 4px 2px 0; }
+/* Selector de bancadas */
+.bancadas-sel { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0 4px; }
+.bancadas-sel a { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border: 1px solid var(--linea); border-radius: 999px; background: #fff; color: var(--tinta); }
+.bancadas-sel a:hover { box-shadow: none; border-color: var(--azul); }
+.bancadas-sel a[aria-current="page"] { border-color: var(--azul); background: var(--azul); color: #fff; }
+.bancadas-sel a[aria-current="page"] .meta { color: #dfe3f5; }
+.dos-col { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 12px 40px; }
+.dos-col .fila-barra { grid-template-columns: minmax(120px, 200px) 1fr 50px; }
+.lista.compacta li { padding: 5px 0; }
+[hidden] { display: none !important; }
+.vis-tops.cuatro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+@media (max-width: 700px) { .vis-tops.cuatro { grid-template-columns: 1fr; } }
+[data-ina-vista] .fila-barra { grid-template-columns: minmax(160px, 260px) 1fr 150px; }
+@media (max-width: 600px) { [data-ina-vista] .fila-barra { grid-template-columns: 1fr 130px; } }

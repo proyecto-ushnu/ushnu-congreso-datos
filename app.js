@@ -817,7 +817,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211k').then(({ montar }) => {
+    import('./coord3d.js?v=20261211l').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {
@@ -971,15 +971,17 @@
       const f = filas[s.sigla], x = f.a / f.n;
       return `<tr${x >= 0.5 ? ' class="alerta"' : ''}><td><span class="punto" style="background:${s.color}"></span> ${esc(s.nombre)}</td><td class="n">${f.n}</td><td class="n">${f.p}</td><td class="n">${f.a}</td><td class="n">${f.l}</td><td class="n">${pct(f.a, f.n)}${x >= 0.5 ? ' ⚑' : ''}</td></tr>`;
     }).join('');
-    const docs = (d.documentos[e.fecha] || []).map(([t, u, ver, etq]) => `<li><a href="${esc(u)}">${DOC[t] || t}${etq ? ` · ${esc(etq)}` : ''}${ver ? ` (${esc(ver)})` : ''}</a></li>`).join('');
-    const vots = d.votaciones.filter((v) => v.fecha === e.fecha);
+    // Un llamado es de una sola sesión: si ese día hubo varias, solo sus documentos y votaciones (`n`, al publicar).
+    const misma = (n) => !e.n || !n || n === e.n;
+    const docs = (d.documentos[e.fecha] || []).filter((x) => misma(x[4])).map(([t, u, ver, etq]) => `<li><a href="${esc(u)}">${DOC[t] || t}${etq ? ` · ${esc(etq)}` : ''}${ver ? ` (${esc(ver)})` : ''}</a></li>`).join('');
+    const vots = d.votaciones.filter((v) => v.fecha === e.fecha && misma(v.n));
     const n = cuenta(e);
     return `<h3>${fecha(e.fecha)}, ${esc(e.hora)}</h3>
       <p>${(n.p || 0) + (n.P || 0)} presentes de ${e.v.length} · <a href="${pdf(e)}">ver el acta de asistencia</a> · <a href="#/${d.c}/sesion/${e.fecha}">ver la sesión</a></p>
       <div class="tabla"><table><thead><tr><th>Bancada</th><th class="n">Miembros</th><th class="n">Presentes</th><th class="n">Ausentes</th><th class="n">Licencias</th><th class="n">Ausencia</th></tr></thead><tbody>${tabla}</tbody></table></div>
       <p class="meta">⚑ La mitad o más de la bancada estuvo ausente sin licencia.</p>
       <div class="llamado-ctx"><div><h4>Documentos de la sesión</h4><ul class="lista">${docs || '<li class="meta">No hay agenda ni actas publicadas para esta fecha.</li>'}</ul></div>
-      <div><h4>Votaciones de ese día (${vots.length})</h4><ul class="lista">${vots.map((v) => `<li>${esc(v.hora)} · <a href="#/${d.c}/v/${v.id}">${esc(corto(v.asunto || 'Votación', 120))}</a><br><span class="meta">${resultado(v)}</span></li>`).join('') || '<li class="meta">Ninguna.</li>'}</ul></div></div>`;
+      <div><h4>Votaciones de esa sesión (${vots.length})</h4><ul class="lista">${vots.map((v) => `<li>${esc(v.hora)} · <a href="#/${d.c}/v/${v.id}">${esc(corto(v.asunto || 'Votación', 120))}</a><br><span class="meta">${resultado(v)}</span></li>`).join('') || '<li class="meta">Ninguna.</li>'}</ul></div></div>`;
   }
 
   function montarLlamados(d) {

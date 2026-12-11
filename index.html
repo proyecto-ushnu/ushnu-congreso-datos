@@ -1,0 +1,30 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Congreso bicameral · Ushnu</title>
+<meta name="description" content="Votaciones y asistencia del Senado y la Cámara de Diputados del Perú (2026–2031), leídas de los documentos oficiales.">
+<link rel="stylesheet" href="estilo.css">
+</head>
+<body>
+<header class="cab">
+  <div class="cab__in">
+    <a class="cab__marca" href="#/">USHNU <span>· Congreso bicameral</span></a>
+    <nav class="cab__nav" aria-label="Cámaras">
+      <a href="#/senado" data-cam="senado">Senado</a>
+      <a href="#/diputados" data-cam="diputados">Diputados</a>
+    </nav>
+  </div>
+  <nav class="sub" id="sub" aria-label="Secciones" hidden></nav>
+</header>
+<main id="app" tabindex="-1"><p class="cargando">Cargando…</p></main>
+<footer class="pie">
+  <p>Datos leídos de las actas de asistencia y votación que publican el <a href="https://senado.congreso.gob.pe">Senado</a> y la <a href="https://diputados.congreso.gob.pe">Cámara de Diputados</a>, y de los proyectos de ley del <a href="https://wb2server.congreso.gob.pe/spley-portal/">sistema SPLEY</a>. Cada votación enlaza a la página del documento de donde sale. Mientras no hay versión aprobada con texto, se usa la provisional.</p>
+  <p id="pie-act"></p>
+  <p>Datos con licencia <a href="https://creativecommons.org/licenses/by/4.0/deed.es">CC BY 4.0</a>: puedes reutilizarlos citando a Ushnu. <a href="https://github.com/proyecto-ushnu/ushnu-congreso-datos">Descargar los datos</a>.</p>
+  <p>Un proyecto de <a href="https://proyecto-ushnu.org">Ushnu · Pensando el Perú</a>.</p>
+</footer>
+<script src="app.js"></script>
+</body>
+</html>

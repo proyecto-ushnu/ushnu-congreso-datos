@@ -1,0 +1,55 @@
+:root { --azul: #1f2a68; --amarillo: #f2c94c; --tinta: #1c1c1c; --gris: #6b6b6b; --linea: #e3e3e6; --fondo: #fafafa; }
+* { box-sizing: border-box; }
+body { margin: 0; font: 16px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--tinta); background: var(--fondo); }
+a { color: var(--azul); }
+a:focus-visible, button:focus-visible, select:focus-visible, input:focus-visible { outline: 3px solid var(--amarillo); outline-offset: 2px; }
+.cab { background: var(--azul); color: #fff; border-bottom: 4px solid var(--amarillo); position: sticky; top: 0; z-index: 5; }
+.cab__in { max-width: 1100px; margin: 0 auto; padding: 12px 20px; display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; }
+.cab__marca { color: #fff; text-decoration: none; font-weight: 800; letter-spacing: .06em; }
+.cab__marca span { font-weight: 500; letter-spacing: 0; opacity: .85; }
+.cab__nav a { color: #fff; text-decoration: none; margin-left: 18px; padding-bottom: 3px; border-bottom: 2px solid transparent; }
+.cab__nav a.activo { border-color: var(--amarillo); }
+.sub { background: #fff; border-bottom: 1px solid var(--linea); }
+.sub > div { max-width: 1100px; margin: 0 auto; padding: 0 20px; display: flex; gap: 22px; overflow-x: auto; }
+.sub a { color: var(--tinta); text-decoration: none; padding: 10px 0; white-space: nowrap; border-bottom: 3px solid transparent; }
+.sub a.activo { border-color: var(--azul); font-weight: 600; }
+main { max-width: 1100px; margin: 0 auto; padding: 24px 20px 48px; }
+h1 { font-size: 1.6rem; line-height: 1.25; margin: 0 0 .4em; color: var(--azul); }
+h2 { font-size: 1.15rem; margin: 1.8em 0 .6em; color: var(--azul); }
+.meta { color: var(--gris); font-size: .92rem; }
+.tarjetas { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 18px; }
+.tarjeta { background: #fff; border: 1px solid var(--linea); border-radius: 12px; padding: 18px; }
+.tarjeta h2 { margin-top: 0; }
+table { border-collapse: collapse; width: 100%; background: #fff; font-size: .93rem; }
+th, td { text-align: left; padding: 7px 10px; border-bottom: 1px solid var(--linea); vertical-align: top; }
+th { font-weight: 600; color: var(--gris); font-size: .85rem; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+.tabla { overflow-x: auto; border: 1px solid var(--linea); border-radius: 10px; }
+.lista { list-style: none; padding: 0; margin: 0; }
+.lista li { padding: 10px 0; border-bottom: 1px solid var(--linea); }
+.hemi { display: grid; grid-template-columns: minmax(0, 3fr) minmax(220px, 2fr); gap: 24px; align-items: start; }
+@media (max-width: 760px) { .hemi { grid-template-columns: 1fr; } }
+.hemi svg { width: 100%; height: auto; }
+.hemi circle { cursor: pointer; }
+.hemi circle:hover { stroke: var(--tinta); stroke-width: .006; }
+.leyenda { list-style: none; padding: 0; margin: 0; }
+.leyenda li { display: flex; align-items: center; gap: 8px; padding: 3px 0; }
+.leyenda b { margin-left: auto; font-variant-numeric: tabular-nums; }
+.punto { width: 14px; height: 14px; border-radius: 50%; display: inline-block; flex: none; border: 1px solid rgba(0,0,0,.15); }
+.botones { display: inline-flex; border: 1px solid var(--linea); border-radius: 8px; overflow: hidden; margin: 8px 0 12px; }
+.botones button { border: 0; background: #fff; padding: 6px 12px; font: inherit; cursor: pointer; }
+.botones button[aria-pressed="true"] { background: var(--azul); color: #fff; }
+.etq { display: inline-block; font-size: .78rem; padding: 1px 8px; border-radius: 999px; background: #eef0f7; color: var(--azul); margin-right: 4px; }
+.etq.aviso { background: #fff3cd; color: #7a5b00; }
+.filtros { display: flex; gap: 10px; flex-wrap: wrap; margin: 12px 0; }
+.filtros input, .filtros select { font: inherit; padding: 6px 10px; border: 1px solid #c9c9cf; border-radius: 8px; background: #fff; }
+.filtros input { flex: 1 1 260px; }
+.barra { height: 8px; background: var(--linea); border-radius: 4px; overflow: hidden; min-width: 80px; }
+.barra i { display: block; height: 100%; background: var(--azul); }
+.pie { max-width: 1100px; margin: 0 auto; padding: 24px 20px 40px; color: var(--gris); font-size: .88rem; border-top: 1px solid var(--linea); }
+.cargando { color: var(--gris); }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+.tarjeta .hemi { grid-template-columns: 1fr; gap: 8px; }
+.tarjeta .leyenda { columns: 2; font-size: .88rem; }
+summary { cursor: pointer; margin-top: 1.4em; }
+h1.asunto { font-size: 1.08rem; line-height: 1.45; font-weight: 650; }

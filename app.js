@@ -24,8 +24,8 @@
   async function cargar(c) {
     if (cache[c]) return cache[c];
     const [d, p] = await Promise.all([
-      fetch(`datos/${c}.json`).then((r) => r.json()),
-      Object.keys(proyectos).length ? proyectos : fetch('datos/proyectos.json').then((r) => r.json()),
+      fetch(`datos/${c}.json`, { cache: 'no-cache' }).then((r) => r.json()),
+      Object.keys(proyectos).length ? proyectos : fetch('datos/proyectos.json', { cache: 'no-cache' }).then((r) => r.json()),
     ]);
     proyectos = p;
     d.c = c;
@@ -253,7 +253,7 @@
   // ---------- Ficha parlamentaria ----------
 
   const fichas = {};
-  const cargarFicha = (c) => (fichas[c] = fichas[c] || fetch(`datos/${c}-ficha.json`).then((r) => r.json()));
+  const cargarFicha = (c) => (fichas[c] = fichas[c] || fetch(`datos/${c}-ficha.json`, { cache: 'no-cache' }).then((r) => r.json()));
   const PESTANAS = [['resumen', 'Resumen'], ['trayectoria', 'Trayectoria'], ['actividad', 'Actividad legislativa'], ['despacho', 'Despacho'], ['visitas', 'Visitas']];
   const filtrosFicha = JSON.parse(sessionStorage.getItem('ushnu-filtros') || '{}');  // se conservan al navegar
   const guardarFiltros = () => sessionStorage.setItem('ushnu-filtros', JSON.stringify(filtrosFicha));
@@ -435,7 +435,7 @@
     const r = vi.resumen[m.id];
     const periodo = `del ${fecha(desde)} al ${fecha(hasta)}`;
     if (!r) return `<p><b>Sin registros atribuidos</b> en el registro de visitas del Congreso ${periodo}: ninguna visita figura con este parlamentario como anfitrión ni en su despacho. Eso no equivale a cero reuniones (pudo haberlas fuera de los edificios del Congreso).</p>`;
-    const datos = await fetch(`datos/visitas/${d.c}/${m.id}.json`).then((x) => x.json());
+    const datos = await fetch(`datos/visitas/${d.c}/${m.id}.json`, { cache: 'no-cache' }).then((x) => x.json());
     despues.push(() => montarFiltroTabla('vis', ['rel']));
     const filas = datos.filas.slice().reverse();
     const MAX = 400;
@@ -691,7 +691,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js').then(({ montar }) => {
+    import('./coord3d.js?v=20261211b').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {

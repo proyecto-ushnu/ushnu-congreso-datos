@@ -75,10 +75,17 @@
     return n;
   }
 
+  // El acta imprime los votos, no el resultado: se deduce por mayoría simple de los votos emitidos.
+  const CALIFICADA = /reforma constitucional|ley org[aá]nica|insistencia|acusaci[oó]n constitucional|vacancia|antejuicio|inhabilitaci/i;
+  function desenlace(e) {
+    const n = cuenta(e), si = n.S || 0, no = n.N || 0;
+    const t = si > no ? 'Aprobada' : si < no ? 'Rechazada' : 'Empate';
+    return `<b class="desenlace ${si > no ? 'si' : si < no ? 'no' : ''}">${t}</b>${CALIFICADA.test(e.asunto || '') ? ' <span class="meta">(puede requerir mayoría calificada)</span>' : ''}`;
+  }
   function resultado(e) {
     const n = cuenta(e);
     return e.tipo === 'votacion'
-      ? `Sí ${n.S || 0} · No ${n.N || 0} · Abst. ${n.A || 0}`
+      ? `${desenlace(e)} · Sí ${n.S || 0} · No ${n.N || 0} · Abst. ${n.A || 0}`
       : `Presentes ${(n.p || 0) + (n.P || 0)} de ${e.v.length}`;
   }
 
@@ -202,6 +209,7 @@
       .map(([m, i]) => `<tr><td><a href="#/${c}/p/${m.id}">${esc(m.nombre)}</a></td><td>${d.sigla(e, i)}</td><td>${VOTO[e.v[i]][0]}</td></tr>`).join('');
     return `<p class="meta"><a href="#/${c}">${CAMARAS[c]}</a> › <a href="#/${c}/sesion/${e.fecha}">${fecha(e.fecha)}</a></p>
       <h1${vot ? ' class="asunto"' : ''}>${vot ? esc(e.asunto || 'Votación') : 'Llamado de asistencia'}</h1>
+      ${e.tipo === 'votacion' ? `<p class="resultado-global">${resultado(e)}</p>` : ''}
       <p class="meta">${fecha(e.fecha)}, ${e.hora}${e.presidente ? ` · Preside: ${esc(e.presidente)}` : ''} · Fuente: <a href="${esc(pdf(e))}">acta ${e.version}, página ${e.pagina}</a>${e.estado !== 'ok' ? ' · <span class="etq aviso">por revisar: no cuadra con los totales impresos</span>' : ''}</p>
       ${proys ? `<h2>Proyectos de ley</h2><ul class="lista">${proys}</ul>` : ''}
       <div class="botones" role="group" aria-label="Colorear por"><button data-modo="voto" aria-pressed="${modo === 'voto'}">${vot ? 'Por voto' : 'Por asistencia'}</button><button data-modo="bancada" aria-pressed="${modo === 'bancada'}">Por bancada</button></div>
@@ -229,8 +237,7 @@
     const t = tramos[k], antes = tramos[k - 1];
     const cambios = antes ? d.parlamentarios.map((m, i) => [m, d.sigla(antes.e, i), d.sigla(t.e, i)]).filter(([, x, y]) => x && y && x !== y) : [];
     const lista = tramos.map((x, j) => `<li>${j === k ? '<b>' : `<a href="#/${c}/composicion/${j}">`}${rango(x)[0].toUpperCase() + rango(x).slice(1)}${j === k ? '</b>' : '</a>'} <span class="meta">· ${x.fechas.size} ${x.fechas.size === 1 ? 'sesión' : 'sesiones'}${j === tramos.length - 1 ? ' · composición actual' : ''}</span></li>`).join('');
-    return `<h1>${CAMARAS[c]}: composición</h1>
-      <p class="meta">Bancada de cada parlamentario según la sigla impresa en las actas. Cada tramo reúne las sesiones con la misma composición; uno nuevo empieza cuando alguien cambia de bancada.</p>
+    return `${titulo('h1', `${CAMARAS[c]}: composición`, '<p>Bancada de cada parlamentario según la sigla impresa en las actas. Cada tramo reúne las sesiones con la misma composición; uno nuevo empieza cuando alguien cambia de bancada.</p>')}
       <ol class="lista tramos">${lista}</ol>
       <h2>${rango(t)[0].toUpperCase() + rango(t).slice(1)}</h2>
       ${hemiciclo(d, t.e, 'bancada')}
@@ -244,8 +251,7 @@
       return `<tr data-q="${esc(norm(m.nombre + ' ' + m.bancada + ' ' + m.distrito))}"><td><a href="#/${c}/p/${m.id}">${esc(m.nombre)}</a></td><td>${m.bancada}</td><td>${esc(m.distrito)}</td>
         <td class="n">${pct(m.asis.p, m.asis.n)}</td><td><div class="barra"><i style="width:${Math.round(a * 100)}%"></i></div></td><td class="n">${pct(m.coinc, m.compar)}</td></tr>`;
     }).join('');
-    return `<h1>${CAMARAS[c]}: parlamentarios</h1>
-      <p class="meta">Asistencia: presentes sobre los llamados de asistencia en que figura (las licencias cuentan como no presentes). Coincidencia: votaciones en que votó como la mayoría del resto de su bancada, sobre las que votó Sí, No o Abstención.</p>
+    return `${titulo('h1', `${CAMARAS[c]}: parlamentarios`, '<p><b>Asistencia</b>: presentes sobre los llamados de asistencia en que figura (las licencias cuentan como no presentes).</p><p><b>Coincidencia</b>: votaciones en que votó como la mayoría del resto de su bancada, sobre las que votó Sí, No o Abstención.</p>')}
       <div class="filtros"><input type="search" id="filtro-p" placeholder="Filtrar por nombre, bancada o región" aria-label="Filtrar parlamentarios"></div>
       <div class="tabla"><table id="tabla-p"><thead><tr><th>Nombre</th><th>Bancada</th><th>Distrito electoral</th><th class="n">Asistencia</th><th></th><th class="n">Coincidencia con su bancada</th></tr></thead><tbody>${filas}</tbody></table></div>`;
   }
@@ -312,10 +318,9 @@
         <li><b>${pct(m.coinc, m.compar)}</b> coincidencia con su bancada<span>votó como la mayoría del resto de su bancada en ${m.coinc} de ${m.compar} votaciones con mayoría definida · mismo periodo</span></li>
         <li><b>${ini.length}</b> iniciativas firmadas<span>proyectos de ley del periodo 2026–2031 con su firma, según el SPLEY · al ${leido(f.actualizado)}</span></li>
       </ul>
-      <p class="meta">Fuente de asistencia y votos: actas de votación de la cámara leídas por Ushnu. <a href="#/${d.c}/estado">Estado de los datos</a>.</p>
-      <h2>Bancada en cada periodo</h2>
+      <p class="meta">Fuente: actas de asistencia y votación de la cámara · <a href="#/${d.c}/estado">estado de los datos</a></p>
+      ${titulo('h2', 'Bancada en cada periodo', '<p>Según la bancada impresa en cada acta; las fechas son las de la primera y la última acta con esa bancada.</p><p>La asistencia cuenta las licencias como no presentes. La coincidencia con su bancada compara su voto con la mayoría del resto de su bancada, solo en votaciones donde esa mayoría está definida.</p>')}
       <ol class="linea">${m.tramos.map((t) => `<li><span class="punto" style="background:${d.color[t.sigla] || '#ccc'}"></span> ${esc(nombreSigla(d, t.sigla))}: del ${fecha(t.desde)} al ${fecha(t.hasta)}</li>`).join('') || '<li>Sin registros.</li>'}</ol>
-      <p class="meta">Según la bancada impresa en cada acta; las fechas son las de la primera y la última acta con esa bancada.</p>
       <h2>Sus votaciones (${vots.length})</h2><div class="tabla"><table><thead><tr><th>Fecha</th><th>Asunto</th><th>Su voto</th><th>Mayoría de su bancada</th></tr></thead><tbody>${lista}</tbody></table></div>`;
   }
 
@@ -361,17 +366,17 @@
       <td>${esc(p.mecanismo)}</td>
       <td>${ETAPA_TXT[p.etapa] || '—'}<br><span class="meta">${esc(p.estado)}</span></td>
       <td>${ROL_TXT[p.rol] || esc(p.rol)}${p.n > 1 ? `<br><span class="meta">${p.pos}.ª de ${p.n} firmas</span>` : ''}</td></tr>`).join('');
-    return `<ul class="indicadores pequenos">${etapas.map(([k, n]) => `<li><b>${n}</b> ${ETAPA_TXT[k].toLowerCase()}</li>`).join('')}</ul>
-      <p class="meta">${ini.length} proyectos de ley del periodo 2026–2031 con su firma, según el <a href="https://wb2server.congreso.gob.pe/spley-portal/">SPLEY</a> (${leido(f.actualizado)}). La etapa resume el estado que informa el SPLEY: dictaminado = con dictamen de comisión; aprobado = aprobado por el Pleno; publicado = ley publicada.</p>
+    const met = `<p>La etapa resume el estado que informa el SPLEY: dictaminado = con dictamen de comisión; aprobado = aprobado por el Pleno; publicado = ley publicada.</p>
+        <p><b>Qué propone</b> es el título oficial: el texto del proyecto (el articulado) solo se consulta en el expediente del SPLEY, que exige un código de acceso que la página genera para cada visita. Por eso no hay resumen del articulado ni se dice <b>a quién afecta</b>: eso no se puede afirmar a partir del título.</p>
+        <p><b>Mecanismo</b> es una clasificación automática por reglas sobre el título (${esc(f.clasificacion)}): indicativa y revisable. «Sin clasificar» significa que ninguna regla aplicó.</p>
+        <p><b>Rol</b>: ${f.roles_spley ? 'el que el SPLEY asigna a cada firmante (autor principal, coautor o adherente)' : 'autor principal si firma solo; si no, «firmante»'}. El orden de las firmas es el de la lista de autores del SPLEY. <b>Acumula</b>: proyectos que se tramitan juntos con este.</p>`;
+    return `${titulo('h2', 'Proyectos de ley', met)}<ul class="indicadores pequenos">${etapas.map(([k, n]) => `<li><b>${n}</b> ${ETAPA_TXT[k].toLowerCase()}</li>`).join('')}</ul>
+      <p class="meta">${ini.length} proyectos de ley del periodo 2026–2031 con su firma, según el <a href="https://wb2server.congreso.gob.pe/spley-portal/">SPLEY</a> (${leido(f.actualizado)}).</p>
       <div class="filtros" id="act-filtros"><input type="search" data-f="q" placeholder="Buscar en el título o el número" aria-label="Buscar iniciativas">
         <label>Rol <select data-f="rol"><option value="">Todos</option>${roles.map((r) => `<option value="${esc(r)}">${ROL_TXT[r] || esc(r)}</option>`).join('')}</select></label>
         <label>Etapa <select data-f="etapa"><option value="">Todas</option>${etapas.map(([k]) => `<option value="${k}">${ETAPA_TXT[k]}</option>`).join('')}</select></label>
         <span class="meta" data-cuenta></span></div>
-      <div class="tabla"><table id="act-tabla"><thead><tr><th>Iniciativa</th><th>Qué propone <span class="meta">(según el título)</span></th><th>A quién afecta</th><th>Mecanismo <span class="meta">(indicativo)</span></th><th>Estado</th><th>Rol</th></tr></thead><tbody>${fil}</tbody></table></div>
-      <details class="metodo"><summary>Cómo se lee esta tabla</summary>
-        <p><b>Qué propone</b> es el título oficial: el texto del proyecto (el articulado) solo se consulta en el expediente del SPLEY, que exige un código de acceso que la página genera para cada visita. Por eso no hay resumen del articulado ni se dice <b>a quién afecta</b>: eso no se puede afirmar a partir del título.</p>
-        <p><b>Mecanismo</b> es una clasificación automática por reglas sobre el título (${esc(f.clasificacion)}): indicativa y revisable. «Sin clasificar» significa que ninguna regla aplicó.</p>
-        <p><b>Rol</b>: ${f.roles_spley ? 'el que el SPLEY asigna a cada firmante (autor principal, coautor o adherente)' : 'autor principal si firma solo; si no, «firmante» (el SPLEY no publica el rol de cada firmante en el listado)'}. El orden de las firmas es el de la lista de autores del SPLEY. <b>Acumula</b>: proyectos que se tramitan juntos con este.</p></details>`;
+      <div class="tabla"><table id="act-tabla"><thead><tr><th>Iniciativa</th><th>Qué propone <span class="meta">(según el título)</span></th><th>A quién afecta</th><th>Mecanismo <span class="meta">(indicativo)</span></th><th>Estado</th><th>Rol</th></tr></thead><tbody>${fil}</tbody></table></div>`;
   }
 
   function montarFiltroTabla(clave, campos) {
@@ -412,7 +417,10 @@
     const sel = (filtrosFicha.despMes && meses.includes(filtrosFicha.despMes)) ? filtrosFicha.despMes : ult;
     despues.push(() => { const s = document.getElementById('desp-mes'); if (s) s.addEventListener('change', () => { filtrosFicha.despMes = s.value; guardarFiltros(); rutear(); }); });
     const delMes = filas.filter((x) => x[0] === sel).sort((a, b) => b[TOT] - a[TOT]);
-    return `<h2>Personal del despacho</h2>
+    return `${titulo('h2', 'Personal del despacho', `
+        <p>Es el <b>ingreso mensual bruto</b> que el Congreso reporta por cada trabajador: remuneración más honorarios, incentivos, gratificación y otros beneficios, tal como figuran en el portal. <b>No es el gasto total del despacho</b>: no incluye aportes del empleador (EsSalud), CTS, bienes ni servicios. No se anualiza ni se suponen bonificaciones que el mes no reporte.</p>
+        <p>La comparación usa solo despachos de la misma cámara, el mismo mes y los mismos conceptos. Un importe de S/ 0 suele ser una alta o baja a mitad de mes. Los meses anteriores a agosto de 2026 corresponden al periodo anterior y no se muestran.</p>
+        <p>La atribución es por el nombre del parlamentario en la dependencia; los nombres del personal son los que publica el portal, y una coincidencia de nombre con otra persona no prueba que sea la misma.</p>`)}
       <p class="meta">Fuente: <a href="${dp.fuente}">Portal de Transparencia Estándar</a>, Congreso de la República, sección Personal (régimen 728 y CAS). Se atribuye al despacho el personal cuya dependencia es el nombre del parlamentario.</p>
       <div class="tabla"><table><thead><tr><th>Mes</th><th class="n">Personas</th><th class="n">Ingresos reportados</th><th class="n">Mediana de los despachos de ${CAMARAS[d.c]}</th></tr></thead><tbody>
       ${porMes.map((x) => `<tr><td>${mes(x.ym)}</td><td class="n">${x.n}</td><td class="n">${x.n ? soles(x.total) : '—'}</td><td class="n">${soles(x.med)} <span class="meta">(${x.nDesp} despachos)</span></td></tr>`).join('')}
@@ -420,11 +428,7 @@
       <h2>Detalle de ${sel ? mes(sel) : '—'}</h2>
       <div class="filtros"><label>Mes <select id="desp-mes">${meses.map((ym) => `<option value="${ym}"${ym === sel ? ' selected' : ''}>${mes(ym)}</option>`).join('')}</select></label></div>
       ${delMes.length ? `<div class="tabla"><table><thead><tr><th>Nombre</th><th>Cargo</th><th>Régimen</th><th class="n">Remuneración</th><th class="n">Otros conceptos</th><th class="n">Total reportado</th></tr></thead><tbody>
-        ${delMes.map((x) => `<tr><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td class="n">${soles(x[4])}</td><td class="n">${soles(x[TOT] - x[4])}</td><td class="n">${soles(x[TOT])}${x[TOT + 1] ? `<br><span class="meta">${esc(x[TOT + 1])}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p>No hay personal atribuido a este despacho en ese mes.</p>'}
-      <details class="metodo"><summary>Qué significan estas cifras</summary>
-        <p>Es el <b>ingreso mensual bruto</b> que el Congreso reporta por cada trabajador: remuneración más honorarios, incentivos, gratificación y otros beneficios, tal como figuran en el portal. <b>No es el gasto total del despacho</b>: no incluye aportes del empleador (EsSalud), CTS, bienes ni servicios. No se anualiza ni se suponen bonificaciones que el mes no reporte.</p>
-        <p>La comparación usa solo despachos de la misma cámara, el mismo mes y los mismos conceptos. Un importe de S/ 0 suele ser una alta o baja a mitad de mes. Los meses anteriores a agosto de 2026 corresponden al periodo anterior y no se muestran.</p>
-        <p>La atribución es por el nombre del parlamentario en la dependencia; los nombres del personal son los que publica el portal, y una coincidencia de nombre con otra persona no prueba que sea la misma.</p></details>`;
+        ${delMes.map((x) => `<tr><td>${esc(x[1])}</td><td>${esc(x[2])}</td><td>${esc(x[3])}</td><td class="n">${soles(x[4])}</td><td class="n">${soles(x[TOT] - x[4])}</td><td class="n">${soles(x[TOT])}${x[TOT + 1] ? `<br><span class="meta">${esc(x[TOT + 1])}</span>` : ''}</td></tr>`).join('')}</tbody></table></div>` : '<p>No hay personal atribuido a este despacho en ese mes.</p>'}`;
   }
 
   const REL_TXT = { reunion: 'Con el parlamentario', despacho: 'Con su despacho' };
@@ -441,17 +445,16 @@
     const MAX = 400;
     const tr = filas.slice(0, MAX).map((x) => `<tr data-rel="${x[3]}" data-q="${esc(norm(x[4] + ' ' + x[5] + ' ' + x[6]))}"><td>${x[0]}</td><td>${esc(x[1])}${x[2] ? '–' + esc(x[2]) : ''}</td><td>${esc(x[4])}</td><td>${esc(x[5]) || '<span class="meta">—</span>'}</td><td>${esc(x[6])}</td>
       <td>${REL_TXT[x[3]]}${x[7] ? `<br><span class="meta">${esc(x[7])} (${esc(x[8].toLowerCase())})</span>` : ''}</td><td class="meta">${esc(x[10] || x[9])}</td></tr>`).join('');
-    return `<ul class="indicadores pequenos"><li><b>${r[0]}</b> visitas registradas con el parlamentario</li><li><b>${r[1]}</b> a su despacho, recibidas por su personal</li><li><b>${r[2]}</b> eventos organizados en su despacho</li></ul>
+    return `${titulo('h2', 'Registro de visitas', `
+        <p><b>Con el parlamentario</b>: el registro lo nombra como la persona visitada (cargo senador o diputado). <b>Con su despacho</b>: la visita fue a la unidad que lleva su nombre y la recibió su personal. El registro solo anota el ingreso al edificio y a quién se visita; el motivo es el que declaró el visitante (a menudo «Normal» o «Reunión»).</p>
+        <p>No se publican los números de documento de los visitantes. «Sin registros» no es lo mismo que «cero visitas»: el registro no cubre reuniones fuera de los edificios del Congreso.</p>`)}<ul class="indicadores pequenos"><li><b>${r[0]}</b> visitas registradas con el parlamentario</li><li><b>${r[1]}</b> a su despacho, recibidas por su personal</li><li><b>${r[2]}</b> eventos organizados en su despacho</li></ul>
       <p class="meta">Fuente: <a href="https://wb2server.congreso.gob.pe/regvisitastransparencia/">Registro de visitas del Congreso</a>, ${periodo}. Cada fila es un ingreso registrado en un edificio del Congreso con la persona o la unidad que la recibió; no dice qué se trató ni prueba influencia alguna.</p>
       <div class="filtros" id="vis-filtros"><input type="search" data-f="q" placeholder="Buscar visitante, entidad o motivo" aria-label="Buscar visitas">
         <label>Con <select data-f="rel"><option value="">Todas</option><option value="reunion">el parlamentario</option><option value="despacho">su despacho</option></select></label><span class="meta" data-cuenta></span></div>
       <div class="tabla"><table id="vis-tabla"><thead><tr><th>Fecha</th><th>Hora</th><th>Visitante</th><th>Entidad declarada</th><th>Motivo</th><th>Recibido por</th><th>Lugar</th></tr></thead><tbody>${tr}</tbody></table></div>
       ${filas.length > MAX ? `<p class="meta">Se muestran las ${MAX} más recientes de ${filas.length}. <a href="datos/visitas/${d.c}/${m.id}.json">Descargar todas (JSON)</a>.</p>` : ''}
       ${datos.eventos.length ? `<h2>Eventos y ceremonias</h2><p class="meta">Invitaciones masivas registradas en su despacho: se muestra cuántos invitados ingresaron, no sus nombres.</p>
-        <div class="tabla"><table><thead><tr><th>Fecha</th><th>Evento</th><th>Lugar</th><th class="n">Invitados registrados</th></tr></thead><tbody>${datos.eventos.slice().reverse().map((e) => `<tr><td>${e[0]}</td><td>${largo(e[1], 110)}</td><td class="meta">${esc(e[2])}</td><td class="n">${e[3]}</td></tr>`).join('')}</tbody></table></div>` : ''}
-      <details class="metodo"><summary>Cómo se atribuye cada visita</summary>
-        <p><b>Con el parlamentario</b>: el registro lo nombra como la persona visitada (cargo senador o diputado). <b>Con su despacho</b>: la visita fue a la unidad que lleva su nombre y la recibió su personal. El registro solo anota el ingreso al edificio y a quién se visita; el motivo es el que declaró el visitante (a menudo «Normal» o «Reunión»).</p>
-        <p>No se publican los números de documento de los visitantes. «Sin registros» no es lo mismo que «cero visitas»: el registro no cubre reuniones fuera de los edificios del Congreso.</p></details>`;
+        <div class="tabla"><table><thead><tr><th>Fecha</th><th>Evento</th><th>Lugar</th><th class="n">Invitados registrados</th></tr></thead><tbody>${datos.eventos.slice().reverse().map((e) => `<tr><td>${e[0]}</td><td>${largo(e[1], 110)}</td><td class="meta">${esc(e[2])}</td><td class="n">${e[3]}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
   }
 
   async function estado(c) {
@@ -464,8 +467,7 @@
     }).join('');
     const ocr = d.avisos.filter((a) => /pendiente de OCR|no reconocido/.test(a.aviso));
     const otros = d.avisos.filter((a) => !ocr.includes(a));
-    return `<h1>${CAMARAS[c]}: estado de los datos</h1>
-      <p>Cada acta se lee por coordenadas y se comprueba que las filas cuadren con los totales impresos y que estén todos los parlamentarios. Lo que no cuadra no se descarta: queda «por revisar».</p>
+    return `${titulo('h1', `${CAMARAS[c]}: estado de los datos`, '<p>Cada acta se lee por coordenadas y se comprueba que las filas cuadren con los totales impresos y que estén todos los parlamentarios. Lo que no cuadra no se descarta: queda «por revisar».</p>')}
       <div class="tabla"><table><thead><tr><th>Sesión</th><th class="n">Eventos</th><th class="n">De la versión aprobada</th><th class="n">De la provisional</th><th class="n">Por revisar</th></tr></thead><tbody>${filas}</tbody></table></div>
       <h2>Documentos pendientes de lectura (${ocr.length})</h2>
       <p class="meta">Escaneos sin texto, que esperan OCR, o formatos que el lector aún no reconoce.</p>
@@ -553,7 +555,7 @@
     micro.el.hidden = true; micro.fijo = false; micro.i = null;
     if (liberar && micro.alLiberar) micro.alLiberar();
   }
-  document.addEventListener('keydown', (ev) => { if (ev.key === 'Escape' && micro.el && !micro.el.hidden) cerrarMicro(true); });
+  document.addEventListener('keydown', (ev) => { if (ev.key !== 'Escape') return; if (micro.el && !micro.el.hidden) cerrarMicro(true); else micro.alEscape?.(); });
   window.addEventListener('hashchange', () => { if (micro.el) { micro.el.hidden = true; micro.fijo = false; } });
 
   // ---------- Coordenadas parlamentarias ----------
@@ -574,9 +576,7 @@
     const fuera = d.parlamentarios.filter((_, i) => !enMapa.has(i));
     return `<div class="coord" data-metodo="${metodo}" data-dims="${dims}">
       <div class="coord__lienzo" id="coord-lienzo"></div>
-      <div class="coord__lado"><p class="meta">Bancada de cada punto: la que tenía al ${fecha(w.referencia)}, última votación del periodo.</p>
-        <div class="botones" role="group" aria-label="Acercar o alejar"><button type="button" data-cam3="mas" aria-label="Acercar">＋ Acercar</button><button type="button" data-cam3="menos" aria-label="Alejar">− Alejar</button><button type="button" data-cam3="reset">Restablecer vista</button></div>
-        <p class="meta">También con la rueda del ratón (o dos dedos) sobre el gráfico; ${dims === '3' ? 'arrastra para girar.' : 'una vez acercado, arrastra para desplazarte; doble clic acerca en ese punto.'}</p>
+      <div class="coord__lado"><div id="coord-ficha" class="micro en-lado" role="region" aria-label="Parlamentario seleccionado" aria-live="polite" hidden></div><p class="meta">Bancada de cada punto: la que tenía al ${fecha(w.referencia)}, última votación del periodo.</p>
         <details class="coord__acc"><summary>Lista de parlamentarios del mapa (${r.puntos.length})</summary><ul class="leyenda">${lista}</ul>
         ${fuera.length ? `<p class="meta">Fuera del mapa por no compartir al menos tres votaciones válidas con los demás: ${fuera.map((m) => esc(m.nombre)).join('; ')}.</p>` : ''}</details>
       </div></div>
@@ -588,6 +588,7 @@
     if (!caja) return;
     const r = w.metodos[metodo][dims];
     const ctx = (i) => ({ fecha: w.referencia, letra: w.bancadas[i], validos: w.validos[i], votaciones: w.votaciones });
+    r.puntos.forEach(([i]) => foto(d.parlamentarios[i].foto));  // miniaturas (~5 KB) precargadas: la microficha sale con foto
     const colorDe = (i) => { const b = w.bancadas[i]; return b === '-' ? '#c8c8c8' : d.siglas[b.charCodeAt(0) - 65].color; };
     let vista = null;
     const posar = (i, x, y) => {
@@ -598,17 +599,29 @@
     const salir = () => { clearTimeout(micro.tPosar); if (!micro.fijo) micro.tSalir = setTimeout(() => cerrarMicro(), 300); };
     const seleccionar = (i, x, y) => {
       if (i === null || i === undefined) return;
+      if (enLado()) { if (!panel.hidden && coordSel[d.c] === i) liberarLado(); else fijarLado(i); return; }
       if (micro.fijo && micro.i === i) { cerrarMicro(true); return; }
       coordSel[d.c] = i; vista.marcar(i);
       abrirMicro(microficha(d, i, ctx(i)), x, y, true, i);
     };
     micro.alLiberar = () => { delete coordSel[d.c]; vista && vista.marcar(null); };
+    // En pantallas anchas la ficha seleccionada queda en la columna derecha y el cursor sigue mostrando microfichas.
+    const panel = document.getElementById('coord-ficha');
+    const enLado = () => panel && getComputedStyle(panel.parentNode.parentNode).gridTemplateColumns.split(' ').length > 1;
+    const liberarLado = () => { panel.hidden = true; panel.innerHTML = ''; micro.alLiberar(); };
+    const fijarLado = (i) => {
+      cerrarMicro(true); coordSel[d.c] = i; vista.marcar(i);
+      panel.innerHTML = `<button class="micro__x" type="button" aria-label="Quitar la selección" title="Quitar la selección">×</button><div class="micro__in">${microficha(d, i, ctx(i))}</div>`;
+      panel.hidden = false;
+      panel.querySelector('.micro__x').addEventListener('click', liberarLado);
+    };
+    if (panel) micro.alEscape = () => { if (!panel.hidden && panel.isConnected) { liberarLado(); return true; } };
     const desdeLista = (i) => {
       const p = vista.pantalla(i) || [innerWidth / 2, innerHeight / 3];
       seleccionar(i, p[0], p[1]);
     };
     document.querySelectorAll('[data-coord]').forEach((b) => b.addEventListener('click', () => desdeLista(+b.dataset.coord)));
-    const reabrir = () => { const i = coordSel[d.c]; if (i !== undefined && r.puntos.some((p) => p[0] === i)) { vista.marcar(i); const p = vista.pantalla(i); if (p) abrirMicro(microficha(d, i, ctx(i)), p[0], p[1], true, i); } };
+    const reabrir = () => { const i = coordSel[d.c]; if (i !== undefined && r.puntos.some((p) => p[0] === i)) { if (enLado()) { fijarLado(i); return; } vista.marcar(i); const p = vista.pantalla(i); if (p) abrirMicro(microficha(d, i, ctx(i)), p[0], p[1], true, i); } };
 
     if (dims === '2') {
       const W = 640, H = 460, m = 22, S = (W - 2 * m) / 2.1, Sy = (H - 2 * m) / 2.1;
@@ -691,7 +704,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211b').then(({ montar }) => {
+    import('./coord3d.js?v=20261211d').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {
@@ -776,9 +789,9 @@
     return `<h3>${fecha(e.fecha)}, ${esc(e.hora)}</h3>
       <p>${(n.p || 0) + (n.P || 0)} presentes de ${e.v.length} · <a href="${pdf(e)}">ver el acta de asistencia</a> · <a href="#/${d.c}/sesion/${e.fecha}">ver la sesión</a></p>
       <div class="tabla"><table><thead><tr><th>Bancada</th><th class="n">Miembros</th><th class="n">Presentes</th><th class="n">Ausentes</th><th class="n">Licencias</th><th class="n">Ausencia</th></tr></thead><tbody>${tabla}</tbody></table></div>
-      <p class="meta">⚑ La mitad o más de la bancada estuvo ausente (sin licencia). El registro no dice por qué: revisa la agenda y lo que se votó ese día.</p>
+      <p class="meta">⚑ La mitad o más de la bancada estuvo ausente sin licencia.</p>
       <div class="llamado-ctx"><div><h4>Documentos de la sesión</h4><ul class="lista">${docs || '<li class="meta">No hay agenda ni actas publicadas para esta fecha.</li>'}</ul></div>
-      <div><h4>Votaciones de ese día (${vots.length})</h4><ul class="lista">${vots.map((v) => `<li>${esc(v.hora)} · <a href="#/${d.c}/v/${v.id}">${esc(corto(v.asunto || 'Votación', 120))}</a> <span class="meta">${resultado(v)}</span></li>`).join('') || '<li class="meta">Ninguna.</li>'}</ul></div></div>`;
+      <div><h4>Votaciones de ese día (${vots.length})</h4><ul class="lista">${vots.map((v) => `<li>${esc(v.hora)} · <a href="#/${d.c}/v/${v.id}">${esc(corto(v.asunto || 'Votación', 120))}</a><br><span class="meta">${resultado(v)}</span></li>`).join('') || '<li class="meta">Ninguna.</li>'}</ul></div></div>`;
   }
 
   function montarLlamados(d) {
@@ -818,28 +831,39 @@
     if (w) despues.push(() => montarCoordenadas(d, w, met, dims));
     despues.push(() => montarLlamados(d));
     return `<h1>${CAMARAS[c]}: análisis</h1>
-      <h2 id="coordenadas"><span id="mapa-de-alianzas"></span>Coordenadas parlamentarias</h2>
-      <p>Cada punto es un parlamentario. La cercanía entre dos puntos refleja cuán a menudo votaron igual en las <b>votaciones sustantivas</b> que ambos votaron (las que tuvieron al menos dos posiciones distintas entre Sí, No y Abstención). Estar cerca no demuestra una alianza ni ubica a nadie en una posición ideológica absoluta: los ejes no tienen nombre ni unidades.</p>
-      ${ws.length ? `<div class="controles"><div class="botones" role="group" aria-label="Periodo">${selector}</div>
-        <div class="botones" role="group" aria-label="Método">${selMet}</div><div class="botones" role="group" aria-label="Dimensiones">${selDim}</div></div>
-      <p class="meta">${w.votaciones} votaciones sustantivas, ${w.desde === w.hasta ? 'el ' + fecha(w.desde) : `del ${fecha(w.desde)} al ${fecha(w.hasta)}`}. Solo se calculan los meses con al menos 15. Posa el cursor sobre un punto para ver su microficha; haz clic para fijarla.</p>
-      ${coordenadas(d, w, met, dims)}
-      <details class="metodo"><summary>Cómo se calcula</summary><p>Cada voto se codifica como Sí = 1, No = −1 y Abstención = 0; ausencias y licencias no cuentan. Para cada par de parlamentarios se calcula la proporción de votaciones en que votaron igual, entre las que votaron ambos (al menos tres). La distancia es 1 menos esa proporción.</p>
+      ${titulo('h2', '<span id="mapa-de-alianzas"></span>Coordenadas parlamentarias', `<p>Cada punto es un parlamentario. La cercanía entre dos puntos refleja cuán a menudo votaron igual en las <b>votaciones sustantivas</b> que ambos votaron (las que tuvieron al menos dos posiciones distintas entre Sí, No y Abstención). Solo se calculan los meses con al menos 15.</p><p>Cada voto se codifica como Sí = 1, No = −1 y Abstención = 0; ausencias y licencias no cuentan. Para cada par de parlamentarios se calcula la proporción de votaciones en que votaron igual, entre las que votaron ambos (al menos tres). La distancia es 1 menos esa proporción.</p>
         <p><b>MDS</b> (escalamiento multidimensional métrico) busca puntos cuyas distancias se parezcan a esas distancias de voto; se calcula por separado en 2 y en 3 dimensiones (no se añade una Z a la vista 2D). Su ajuste se mide con el <b>estrés-1 de Kruskal</b>, √(Σ(δ − d)² / Σδ²), donde δ es la distancia de voto y d la del mapa: 0 sería un ajuste perfecto, y como usa las mismas δ se puede comparar entre 2D y 3D. También se da r², el cuadrado de la correlación entre δ y d. Ninguno de los dos es varianza explicada, y la tercera dimensión no siempre mejora mucho la representación.</p>
         <p><b>PCA</b> (componentes principales) se aplica a la matriz de distancias; ahí sí se informa la varianza explicada acumulada de las componentes visibles.</p>
-        <p>Por convención, la vista inicial pone a Fuerza Popular a la derecha (se invierte el eje X si hace falta). Rotar la vista 3D no cambia las coordenadas; «Restablecer vista» vuelve a esa orientación. Es el mismo método del análisis del Congreso 2021–2026 de Ushnu.</p></details>
-      <h2>Coincidencia entre bancadas</h2>
-      <p class="meta">Porcentaje de las votaciones sustantivas del mismo periodo en que la mayoría de una bancada votó igual que la mayoría de la otra.</p>
+        <p>Por convención, la vista inicial pone a Fuerza Popular a la derecha (se invierte el eje X si hace falta). Rotar la vista 3D no cambia las coordenadas; «Restablecer vista» vuelve a esa orientación. Es el mismo método del análisis del Congreso 2021–2026 de Ushnu.</p><p><b>Uso</b>: posa el cursor sobre un punto para ver su microficha y haz clic para fijarla. Acerca con los botones, la rueda del ratón o dos dedos; ${dims === '3' ? 'arrastra para girar' : 'una vez acercado, arrastra para desplazarte; doble clic acerca en ese punto'}.</p>`, ' id="coordenadas"')}
+      <p>Estar cerca significa votar parecido; no demuestra una alianza ni ubica a nadie en una posición ideológica absoluta.</p>
+      ${ws.length ? `<div class="controles"><div class="botones" role="group" aria-label="Periodo">${selector}</div>
+        <div class="botones" role="group" aria-label="Método">${selMet}</div><div class="botones" role="group" aria-label="Dimensiones">${selDim}</div>
+        <div class="zoom" role="group" aria-label="Acercar o alejar"><button type="button" data-cam3="mas" aria-label="Acercar" title="Acercar (también con la rueda del ratón)">+</button><button type="button" data-cam3="menos" aria-label="Alejar" title="Alejar">−</button><button type="button" data-cam3="reset" aria-label="Restablecer vista" title="Restablecer vista">⟲</button></div></div>
+      <p class="meta">${w.votaciones} votaciones sustantivas, ${w.desde === w.hasta ? 'el ' + fecha(w.desde) : `del ${fecha(w.desde)} al ${fecha(w.hasta)}`}.</p>
+      ${coordenadas(d, w, met, dims)}
+
+      ${titulo('h2', 'Coincidencia entre bancadas', '<p>Porcentaje de las votaciones sustantivas del mismo periodo en que la mayoría de una bancada votó igual que la mayoría de la otra.</p>')}
       ${co.matriz}
-      <h2>Cohesión de cada bancada</h2>
-      <p class="meta">Porcentaje de los votos de sus miembros que coincidieron con la mayoría de su bancada, en las votaciones sustantivas del periodo.</p>
+      ${titulo('h2', 'Cohesión de cada bancada', '<p>Porcentaje de los votos de sus miembros que coincidieron con la mayoría de su bancada, en las votaciones sustantivas del periodo.</p>')}
       <div class="barras">${co.barras}</div>` : '<p class="meta">Todavía no hay votaciones sustantivas suficientes.</p>'}
-      <h2>Asistencia en cada llamado</h2>
-      <p class="meta">Porcentaje de parlamentarios presentes en cada uno de los ${ina.n} llamados de asistencia del periodo (todas las sesiones). Elige un punto (o usa las flechas) para ver quiénes faltaron por bancada, la agenda y lo que se votó ese día. Se abre en el llamado con menos asistencia.</p>
-      ${ina.serie}      <h2>Más inasistencias</h2>
-      <p class="meta">Los quince parlamentarios con más ausencias en los llamados de asistencia. <span class="punto aus-l"></span> Ausencias <span class="punto lic-l"></span> Licencias.</p>
+      ${titulo('h2', 'Asistencia en cada llamado', `<p>Porcentaje de parlamentarios presentes en cada uno de los ${ina.n} llamados de asistencia del periodo (todas las sesiones); las licencias cuentan como no presentes.</p><p>El detalle se abre en el llamado con menos asistencia. ⚑ marca las bancadas con la mitad o más de sus miembros ausentes sin licencia: el registro no dice por qué, por eso se muestran la agenda y lo que se votó ese día.</p>`)}
+      <p class="meta">Elige un punto (o usa las flechas) para ver quiénes faltaron, la agenda de la sesión y lo que se votó ese día.</p>
+      ${ina.serie}      ${titulo('h2', 'Más inasistencias', '<p>Los quince parlamentarios con más ausencias en los llamados de asistencia del periodo. Las licencias se muestran aparte y no cuentan como ausencias.</p>')}
+      <p class="meta"><span class="punto aus-l"></span> Ausencias <span class="punto lic-l"></span> Licencias.</p>
       <div class="barras">${ina.barras}</div>`;
   }
+
+  // Metodología en una cajita (?) junto al título: popover nativo, se cierra con Escape o clic fuera.
+  let nAyuda = 0;
+  const ayuda = (html, titulo = 'Cómo se calcula') => { const id = 'ay-' + (++nAyuda); return { b: `<button type="button" class="ayuda" popovertarget="${id}" aria-label="${titulo}" title="${titulo}">?</button>`, c: `<div id="${id}" popover class="ayuda__caja" role="note"><p class="ayuda__tit">${titulo}</p>${html}</div>` }; };
+  const titulo = (tag, texto, html, extra = '') => { const a = ayuda(html); return `<${tag}${extra}>${texto} ${a.b}</${tag}>${a.c}`; };
+  document.addEventListener('toggle', (ev) => {
+    const caja = ev.target;
+    if (!caja.classList?.contains('ayuda__caja') || ev.newState !== 'open') return;
+    const b = document.querySelector(`[popovertarget="${caja.id}"]`).getBoundingClientRect(), r = caja.getBoundingClientRect();
+    caja.style.left = Math.max(8, Math.min(b.left, innerWidth - r.width - 8)) + 'px';
+    caja.style.top = (b.bottom + 6 + r.height > innerHeight - 8 ? Math.max(8, b.top - r.height - 6) : b.bottom + 6) + 'px';
+  }, true);
 
   const noHay = () => '<h1>No encontramos esa página</h1><p><a href="#/">Volver al inicio</a></p>';
 
@@ -848,7 +872,7 @@
   function subnav(c, sec) {
     const nav = document.getElementById('sub');
     if (!c) { nav.hidden = true; return; }
-    const secciones = [['', 'Sesiones'], ['composicion', 'Composición'], ['parlamentarios', 'Parlamentarios'], ['analisis', 'Análisis'], ['estado', 'Estado de los datos']];
+    const secciones = [['analisis', 'Análisis'], ['parlamentarios', 'Parlamentarios'], ['', 'Sesiones'], ['estado', 'Estado de los datos'], ['composicion', 'Composición']];
     nav.innerHTML = `<div>${secciones.map(([k, t]) => `<a href="#/${c}${k ? '/' + k : ''}"${k === sec ? ' class="activo" aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
     nav.hidden = false;
   }
@@ -877,7 +901,7 @@
       html = `<h1>No se pudieron cargar los datos</h1><p>${esc(err.message)}</p>`;
     }
     app.innerHTML = html;
-    document.title = corto(app.querySelector('h1')?.textContent || '', 70) + ' · Congreso bicameral · Ushnu';
+    document.title = corto((app.querySelector('h1')?.textContent || '').replace(/\s*\?\s*$/, ''), 70) + ' · Congreso bicameral · Ushnu';
     const d = cache[cam] || Object.values(cache)[0];
     if (d) document.getElementById('pie-act').textContent = `Última actualización de los datos: ${new Date(d.actualizado).toLocaleString('es-PE', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Lima' })} (hora de Lima).`;
     if (cam) buscador(cam);

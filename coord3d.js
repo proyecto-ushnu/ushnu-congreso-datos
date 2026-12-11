@@ -40,8 +40,14 @@ export function montar(caja, puntos, { color, alPosar, alSalir, alClic }) {
     escena.add(m);
     return m;
   });
-  const anillo = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12),
-    new THREE.MeshBasicMaterial({ color: 0x1c1c1c, wireframe: true }));
+  // Selección: un círculo plano negro que siempre mira a la cámara (sprite), visible aunque otro punto lo tape.
+  const lienzoAnillo = document.createElement('canvas');
+  lienzoAnillo.width = lienzoAnillo.height = 128;
+  const g2 = lienzoAnillo.getContext('2d');
+  g2.strokeStyle = '#1c1c1c'; g2.lineWidth = 9; g2.beginPath(); g2.arc(64, 64, 56, 0, 2 * Math.PI); g2.stroke();
+  const anillo = new THREE.Sprite(new THREE.SpriteMaterial({ map: new THREE.CanvasTexture(lienzoAnillo), depthTest: false, transparent: true }));
+  anillo.scale.set(0.12, 0.12, 1);
+  anillo.renderOrder = 10;
   anillo.visible = false;
   escena.add(anillo);
 

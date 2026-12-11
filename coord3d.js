@@ -1,0 +1,129 @@
+/* Coordenadas parlamentarias en 3D (Three.js, MIT; ver vendor/three/LICENSE).
+   Solo dibuja: las coordenadas llegan calculadas y la cámara nunca las modifica. */
+import * as THREE from 'three';
+import { OrbitControls } from './vendor/three/OrbitControls.js';
+
+// Vista inicial: X a la derecha (FP a la derecha), Y hacia arriba, Z hacia quien mira.
+const INICIO = new THREE.Vector3(0, 0, 3.4);
+
+export function montar(caja, puntos, { color, alPosar, alSalir, alClic }) {
+  const ancho = () => caja.clientWidth, alto = () => Math.max(320, Math.min(560, caja.clientWidth * 0.66));
+  const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  renderer.setSize(ancho(), alto());
+  renderer.domElement.setAttribute('tabindex', '0');
+  renderer.domElement.setAttribute('aria-label', 'Vista 3D: arrastra para rotar, rueda o pellizco para acercar; con el teclado, flechas para rotar y + / − para acercar');
+  caja.appendChild(renderer.domElement);
+
+  const escena = new THREE.Scene();
+  const camara = new THREE.PerspectiveCamera(40, ancho() / alto(), 0.1, 50);
+  camara.position.copy(INICIO);
+  escena.add(new THREE.AmbientLight(0xffffff, 1.6));
+  const luz = new THREE.DirectionalLight(0xffffff, 1.4);
+  luz.position.set(2, 3, 4);
+  escena.add(luz);
+  const ejes = new THREE.Group();
+  const linea = (a, b) => {
+    const g = new THREE.BufferGeometry().setFromPoints([a, b]);
+    ejes.add(new THREE.Line(g, new THREE.LineBasicMaterial({ color: 0xd5d5dc })));
+  };
+  linea(new THREE.Vector3(-1.1, 0, 0), new THREE.Vector3(1.1, 0, 0));
+  linea(new THREE.Vector3(0, -1.1, 0), new THREE.Vector3(0, 1.1, 0));
+  linea(new THREE.Vector3(0, 0, -1.1), new THREE.Vector3(0, 0, 1.1));
+  escena.add(ejes);
+
+  const geo = new THREE.SphereGeometry(0.035, 16, 12);
+  const mallas = puntos.map((p) => {
+    const m = new THREE.Mesh(geo, new THREE.MeshLambertMaterial({ color: color(p.i) }));
+    m.position.set(p.x, p.y, p.z);
+    m.userData.i = p.i;
+    escena.add(m);
+    return m;
+  });
+  const anillo = new THREE.Mesh(new THREE.SphereGeometry(0.055, 16, 12),
+    new THREE.MeshBasicMaterial({ color: 0x1c1c1c, wireframe: true }));
+  anillo.visible = false;
+  escena.add(anillo);
+
+  const controles = new OrbitControls(camara, renderer.domElement);
+  controles.enableDamping = true;
+  controles.enablePan = false;
+  controles.minDistance = 1.2;
+  controles.maxDistance = 8;
+  controles.listenToKeyEvents(renderer.domElement);
+  controles.keys = { LEFT: 'ArrowLeft', UP: 'ArrowUp', RIGHT: 'ArrowRight', BOTTOM: 'ArrowDown' };
+
+  // Las flechas rotan (OrbitControls las usa para desplazar; aquí se cambia a rotación).
+  renderer.domElement.addEventListener('keydown', (ev) => {
+    const paso = 0.12;
+    const giro = { ArrowLeft: [paso, 0], ArrowRight: [-paso, 0], ArrowUp: [0, paso], ArrowDown: [0, -paso] }[ev.key];
+    if (giro) {
+      ev.preventDefault(); ev.stopImmediatePropagation();
+      const esf = new THREE.Spherical().setFromVector3(camara.position);
+      esf.theta += giro[0];
+      esf.phi = Math.min(Math.PI - 0.05, Math.max(0.05, esf.phi - giro[1]));
+      camara.position.setFromSpherical(esf);
+      camara.lookAt(0, 0, 0);
+    } else if (ev.key === '+' || ev.key === '=') { ev.preventDefault(); acercar(0.85); }
+    else if (ev.key === '-') { ev.preventDefault(); acercar(1 / 0.85); }
+  }, true);
+
+  function acercar(f) {
+    const d = Math.min(controles.maxDistance, Math.max(controles.minDistance, camara.position.length() * f));
+    camara.position.setLength(d);
+  }
+
+  const rayo = new THREE.Raycaster(), raton = new THREE.Vector2();
+  function bajo(ev) {
+    const r = renderer.domElement.getBoundingClientRect();
+    raton.set(((ev.clientX - r.left) / r.width) * 2 - 1, -((ev.clientY - r.top) / r.height) * 2 + 1);
+    rayo.setFromCamera(raton, camara);
+    const hit = rayo.intersectObjects(mallas)[0];
+    return hit ? hit.object.userData.i : null;
+  }
+  // Un arrastre (más de 6 px) nunca cuenta como clic: así rotar no abre fichas.
+  let inicio = null, arrastre = false, actual = null;
+  renderer.domElement.addEventListener('pointerdown', (ev) => { inicio = [ev.clientX, ev.clientY]; arrastre = false; });
+  renderer.domElement.addEventListener('pointermove', (ev) => {
+    if (inicio && Math.hypot(ev.clientX - inicio[0], ev.clientY - inicio[1]) > 6) arrastre = true;
+    if (ev.buttons) { if (actual !== null) { actual = null; alSalir(); } return; }
+    const i = bajo(ev);
+    if (i !== actual) { actual = i; if (i === null) alSalir(); else alPosar(i, ev.clientX, ev.clientY); }
+  });
+  renderer.domElement.addEventListener('pointerleave', () => { actual = null; alSalir(); });
+  renderer.domElement.addEventListener('pointerup', (ev) => {
+    if (!arrastre) alClic(bajo(ev), ev.clientX, ev.clientY);
+    inicio = null;
+  });
+
+  function marcar(i) {
+    const m = mallas.find((x) => x.userData.i === i);
+    anillo.visible = !!m;
+    if (m) anillo.position.copy(m.position);
+  }
+  function pantalla(i) {
+    const m = mallas.find((x) => x.userData.i === i);
+    if (!m) return null;
+    const v = m.position.clone().project(camara), r = renderer.domElement.getBoundingClientRect();
+    return [r.left + ((v.x + 1) / 2) * r.width, r.top + ((1 - v.y) / 2) * r.height];
+  }
+
+  let vivo = true;
+  (function bucle() {
+    if (!vivo) return;
+    controles.update();
+    renderer.render(escena, camara);
+    requestAnimationFrame(bucle);
+  })();
+  const alCambiar = () => { renderer.setSize(ancho(), alto()); camara.aspect = ancho() / alto(); camara.updateProjectionMatrix(); };
+  window.addEventListener('resize', alCambiar);
+
+  return {
+    restablecer() { camara.position.copy(INICIO); camara.up.set(0, 1, 0); controles.target.set(0, 0, 0); camara.lookAt(0, 0, 0); controles.update(); },
+    acercar, marcar, pantalla,
+    destruir() {
+      vivo = false; window.removeEventListener('resize', alCambiar); controles.dispose();
+      geo.dispose(); mallas.forEach((m) => m.material.dispose()); renderer.dispose(); renderer.domElement.remove();
+    },
+  };
+}

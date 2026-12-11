@@ -135,7 +135,7 @@
     const tarjetas = ds.map((d) => {
       const ult = d.eventos[d.eventos.length - 1];
       const vots = d.votaciones.filter((e) => e.fecha === ult.fecha);
-      return `<section class="tarjeta"><h2><a href="#/${d.c}">${CAMARAS[d.c]}</a></h2>
+      return `<section class="tarjeta"><h2><a href="#/${d.c}/analisis">${CAMARAS[d.c]}</a></h2>
         <p class="meta">Última sesión con datos: <a href="#/${d.c}/sesion/${ult.fecha}">${fecha(ult.fecha)}</a> · ${d.parlamentarios.length} escaños</p>
         ${hemiciclo(d, ult, 'bancada')}
         ${vots.length ? `<ul class="lista">${vots.slice(-4).map((e) => `<li><a href="#/${d.c}/v/${e.id}">${esc(corto(e.asunto || 'Votación'))}</a><br><span class="meta">${e.hora} · ${resultado(e)}</span></li>`).join('')}</ul>` : '<p class="meta">Esa sesión no tuvo votaciones.</p>'}
@@ -817,7 +817,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211i').then(({ montar }) => {
+    import('./coord3d.js?v=20261211j').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {

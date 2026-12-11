@@ -251,7 +251,7 @@
       return `<tr data-q="${esc(norm(m.nombre + ' ' + m.bancada + ' ' + m.distrito))}"><td><a href="#/${c}/p/${m.id}">${esc(m.nombre)}</a></td><td>${m.bancada}</td><td>${esc(m.distrito)}</td>
         <td class="n">${pct(m.asis.p, m.asis.n)}</td><td><div class="barra"><i style="width:${Math.round(a * 100)}%"></i></div></td><td class="n">${pct(m.coinc, m.compar)}</td></tr>`;
     }).join('');
-    return `${titulo('h1', `${CAMARAS[c]}: parlamentarios`, '<p><b>Asistencia</b>: presentes sobre los llamados de asistencia en que figura (las licencias cuentan como no presentes).</p><p><b>Coincidencia</b>: votaciones en que votó como la mayoría del resto de su bancada, sobre las que votó Sí, No o Abstención.</p>')}
+    return `${titulo('h1', `${CAMARAS[c]}: parlamentarios`, '<p><b>Asistencia</b>: presentes sobre los llamados de asistencia en que figura (las licencias cuentan como no presentes; las constancias de asistencia del acta cuentan como presente).</p><p><b>Coincidencia</b>: votaciones en que votó como la mayoría del resto de su bancada, sobre las que votó Sí, No o Abstención.</p>')}
       <div class="filtros"><input type="search" id="filtro-p" placeholder="Filtrar por nombre, bancada o región" aria-label="Filtrar parlamentarios"></div>
       <div class="tabla"><table id="tabla-p"><thead><tr><th>Nombre</th><th>Bancada</th><th>Distrito electoral</th><th class="n">Asistencia</th><th></th><th class="n">Coincidencia con su bancada</th></tr></thead><tbody>${filas}</tbody></table></div>`;
   }
@@ -817,7 +817,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211h').then(({ montar }) => {
+    import('./coord3d.js?v=20261211i').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {
@@ -880,28 +880,58 @@
 
   function inasistencias(d) {
     const asis = d.eventos.filter((e) => e.tipo === 'asistencia');
+    const dias = [...new Set(asis.map((e) => e.fecha))];
+    // Por llamado: ausente, con licencia o presente en cada pase de lista. Por sesión (un día): asistió (presente en
+    // todos los llamados en que no tenía licencia), parcial (presente en unos y ausente en otros: llegó tarde o se fue),
+    // faltó (ausente en todos) o con licencia (solo licencias). Las constancias del acta ya vienen aplicadas.
     const filas = d.parlamentarios.map((m, i) => {
-      let a = 0, l = 0, n = 0;
-      for (const e of asis) { const v = e.v[i]; if (v === '-') continue; n++; if (v === 'a') a++; else if (LICENCIA.includes(v)) l++; }
-      return { m, a, l, n };
+      const ll = { a: 0, l: 0, n: 0 }, se = { a: 0, q: 0, l: 0, n: 0 };
+      for (const f of dias) {
+        let p = 0, a = 0, l = 0;
+        for (const e of asis) {
+          if (e.fecha !== f) continue;
+          const v = e.v[i];
+          if (v === '-') continue;
+          if (v === 'a') a++; else if (LICENCIA.includes(v)) l++; else p++;
+        }
+        ll.a += a; ll.l += l; ll.n += p + a + l;
+        if (!p && !a && !l) continue;
+        se.n++;
+        if (a && p) se.q++; else if (a) se.a++; else if (!p) se.l++;
+      }
+      return { m, llamado: ll, sesion: se };
     });
-    // Porcentaje sobre los llamados en que figura; con menos de MIN_LLAMADOS (p. ej. quien entró hace poco) no se ordena por porcentaje.
-    const MIN_LLAMADOS = 10;
-    const porNum = filas.slice().sort((x, y) => (y.a - x.a) || (y.l - x.l)).slice(0, 15);
-    const porPct = filas.filter((f) => f.n >= MIN_LLAMADOS).sort((x, y) => (y.a / y.n - x.a / x.n) || (y.l / y.n - x.l / x.n)).slice(0, 15);
-    const lista = (fs, enPct) => {
-      const max = enPct ? Math.max(...fs.map((f) => (f.a + f.l) / f.n), 0.01) : Math.max(...fs.map((f) => f.a + f.l), 1);
+    // Porcentaje sobre lo que le tocó (quien se incorporó después tiene menos); con menos del mínimo no entra.
+    const MINIMO = { llamado: 10, sesion: 3 };
+    const orden = (u, pct) => filas.map((f) => ({ m: f.m, q: 0, ...f[u], parc: f.sesion.q }))
+      .filter((f) => !pct || f.n >= MINIMO[u])
+      .sort((x, y) => (pct ? (y.a / y.n - x.a / x.n) || (y.q / y.n - x.q / x.n) : (y.a - x.a) || (y.q - x.q)) || (y.l - x.l))
+      .slice(0, 15);
+    const lista = (u, enPct) => {
+      const fs = orden(u, enPct), cuanto = (f, x) => (enPct ? x / f.n : x);
+      const max = Math.max(...fs.map((f) => cuanto(f, f.a + f.q + f.l)), enPct ? 0.01 : 1);
+      const num = (f, x) => (enPct ? pctN(x / f.n) : x);
       return fs.map((f) => {
-        const ua = enPct ? f.a / f.n : f.a, ul = enPct ? f.l / f.n : f.l;
-        const valor = enPct ? `${pctN(ua)}${f.l ? ` <span class="meta">+ ${pctN(ul)} lic.</span>` : ''}` : `${f.a}${f.l ? ` <span class="meta">+ ${f.l} lic.</span>` : ''}`;
-        return `<div class="fila-barra"><span class="nom-b"><a href="#/${d.c}/p/${f.m.id}">${esc(f.m.nombre)}</a>${sigla(d, f.m.bancada)}</span><div class="barra ancha apilada" title="${f.a} ausencias y ${f.l} licencias en ${f.n} llamados de asistencia"><i style="width:${(100 * ua / max).toFixed(1)}%" class="aus"></i><i style="width:${(100 * ul / max).toFixed(1)}%" class="lic"></i></div><b>${valor}</b></div>`;
+        const extra = [f.q ? `${num(f, f.q)} parc.` : '', f.l ? `${num(f, f.l)} lic.` : ''].filter(Boolean).join(' + ');
+        const valor = `${num(f, f.a)}${extra ? ` <span class="meta">+ ${extra}</span>` : ''}`;
+        const titulo = u === 'sesion'
+          ? `Faltó a ${f.a} y asistió en parte a ${f.q} de ${f.n} sesiones; ${f.l} con licencia`
+          : `${f.a} ausencias y ${f.l} licencias en ${f.n} llamados de asistencia; llegó tarde o se fue antes en ${f.parc} sesiones`;
+        const seg = (x, cls) => `<i style="width:${(100 * cuanto(f, x) / max).toFixed(1)}%" class="${cls}"></i>`;
+        return `<div class="fila-barra"><span class="nom-b"><a href="#/${d.c}/p/${f.m.id}">${esc(f.m.nombre)}</a>${sigla(d, f.m.bancada)}</span><div class="barra ancha apilada" title="${titulo}">${seg(f.a, 'aus')}${f.q ? seg(f.q, 'par') : ''}${seg(f.l, 'lic')}</div><b>${valor}</b></div>`;
       }).join('');
     };
-    const barras = `<div class="botones" role="group" aria-label="Unidad"><button type="button" class="boton" data-ina="num" aria-pressed="true">Número</button><button type="button" class="boton" data-ina="pct" aria-pressed="false">Porcentaje</button></div>
-      <div class="barras" data-ina-vista="num">${lista(porNum, false)}</div><div class="barras" data-ina-vista="pct" hidden>${lista(porPct, true)}</div>`;
-    despues.push(() => document.querySelectorAll('[data-ina]').forEach((b) => b.addEventListener('click', () => {
-      document.querySelectorAll('[data-ina]').forEach((x) => x.setAttribute('aria-pressed', x === b));
-      document.querySelectorAll('[data-ina-vista]').forEach((x) => { x.hidden = x.dataset.inaVista !== b.dataset.ina; });
+    const vistas = [['sesion', 'num'], ['sesion', 'pct'], ['llamado', 'num'], ['llamado', 'pct']]
+      .map(([u, f], k) => `<div class="barras" data-ina-vista="${u}-${f}"${k ? ' hidden' : ''}>${lista(u, f === 'pct')}</div>`).join('');
+    const barras = `<div class="botones-fila"><div class="botones" role="group" aria-label="Contar por"><button type="button" class="boton" data-ina-u="sesion" aria-pressed="true">Por sesión</button><button type="button" class="boton" data-ina-u="llamado" aria-pressed="false">Por llamado</button></div>
+      <div class="botones" role="group" aria-label="Unidad"><button type="button" class="boton" data-ina-f="num" aria-pressed="true">Número</button><button type="button" class="boton" data-ina-f="pct" aria-pressed="false">Porcentaje</button></div></div>
+      <p class="meta"><span class="punto aus-l"></span> Faltas o ausencias <span class="punto par-l"></span> Asistencia parcial (llegó tarde o se fue antes; solo por sesión) <span class="punto lic-l"></span> Licencias.</p>
+      ${vistas}`;
+    despues.push(() => document.querySelectorAll('[data-ina-u], [data-ina-f]').forEach((b) => b.addEventListener('click', () => {
+      const grupo = b.dataset.inaU ? '[data-ina-u]' : '[data-ina-f]';
+      document.querySelectorAll(grupo).forEach((x) => x.setAttribute('aria-pressed', x === b));
+      const u = document.querySelector('[data-ina-u][aria-pressed="true"]').dataset.inaU, f = document.querySelector('[data-ina-f][aria-pressed="true"]').dataset.inaF;
+      document.querySelectorAll('[data-ina-vista]').forEach((x) => { x.hidden = x.dataset.inaVista !== `${u}-${f}`; });
     })));
     // Asistencia de cada llamado: puntos unidos; cada punto se puede elegir (ratón, toque o teclado).
     const W = 640, H = 200, m = 30, mi = 48;
@@ -992,10 +1022,9 @@
       ${titulo('h2', 'Bancadas: coincidencia y cohesión', '<p><b>Coincidencia</b> (celdas): porcentaje de las votaciones sustantivas del periodo en que la mayoría de una bancada votó igual que la mayoría de la otra. Más oscuro, más coincidencia.</p><p><b>Cohesión interna</b> (última columna): porcentaje de los votos de sus miembros que coincidieron con la mayoría de su bancada, en las mismas votaciones.</p><p>Las bancadas van de la más a la menos cohesionada.</p>')}
       <p class="meta">Cada celda: cuántas veces la mayoría de la bancada de la fila votó como la de la columna. Última columna: cuán unida votó cada bancada.</p>
       ${co.matriz}` : '<p class="meta">Todavía no hay votaciones sustantivas suficientes.</p>'}
-      ${titulo('h2', 'Asistencia en cada llamado', `<p>Porcentaje de parlamentarios presentes en cada uno de los ${ina.n} llamados de asistencia del periodo (todas las sesiones); las licencias cuentan como no presentes.</p><p>El detalle se abre en el llamado con menos asistencia. ⚑ marca las bancadas con la mitad o más de sus miembros ausentes sin licencia: el registro no dice por qué, por eso se muestran la agenda y lo que se votó ese día.</p>`)}
+      ${titulo('h2', 'Asistencia en cada llamado', `<p>Porcentaje de parlamentarios presentes en cada uno de los ${ina.n} llamados de asistencia del periodo (todas las sesiones), con las constancias de asistencia del acta ya aplicadas; las licencias cuentan como no presentes.</p><p>El detalle se abre en el llamado con menos asistencia. ⚑ marca las bancadas con la mitad o más de sus miembros ausentes sin licencia: el registro no dice por qué, por eso se muestran la agenda y lo que se votó ese día.</p>`)}
       <p class="meta">Elige un punto (o usa las flechas) para ver quiénes faltaron, la agenda de la sesión y lo que se votó ese día.</p>
-      ${ina.serie}      ${titulo('h2', 'Más inasistencias', '<p>Los quince parlamentarios con más ausencias en los llamados de asistencia del periodo. Las licencias se muestran aparte y no cuentan como ausencias.</p><p><b>Número</b>: llamados en que figura ausente. <b>Porcentaje</b>: ausencias sobre los llamados en que figura (quien se incorporó después tiene menos llamados); solo entran quienes figuran en al menos 10.</p><p>La sigla es la bancada actual, según la última acta.</p>')}
-      <p class="meta"><span class="punto aus-l"></span> Ausencias <span class="punto lic-l"></span> Licencias.</p>
+      ${ina.serie}      ${titulo('h2', 'Más inasistencias', '<p>Los quince parlamentarios con más inasistencias del periodo. Las licencias se muestran aparte y no cuentan como inasistencias.</p><p><b>Por sesión</b>: cada día de sesión cuenta una vez. <b>Faltó</b> si figura ausente en todos los llamados de asistencia de ese día; <b>asistencia parcial</b> si estuvo presente en unos y ausente en otros (llegó tarde o se fue antes). Así una sesión con muchos llamados no pesa más que otra.</p><p><b>Por llamado</b>: cada pase de lista cuenta una vez; quien llega tarde o se va antes suma una ausencia por cada llamado que se perdió.</p><p><b>Número</b>: sesiones o llamados. <b>Porcentaje</b>: sobre los que le tocaron (quien se incorporó después tiene menos); solo entran quienes figuran en al menos 3 sesiones o 10 llamados.</p><p><b>Constancias</b>: quien figura ausente en el reporte de asistencia pero tiene constancia de asistencia en el acta de la sesión («más los senadores…, cuya constancia dejó la Presidencia») cuenta como presente en ese llamado (el de la hora que indica el acta o, si no la indica, el primero del día en que figuraba ausente). Un llamado impreso dos veces se cuenta una vez.</p><p>Una ausencia en un pase de lista dice que no estaba en ese momento, no que la falta sea injustificada. La sigla es la bancada actual, según la última acta.</p>')}
       ${ina.barras}
       ${await visitasCamara(d)}`;
   }

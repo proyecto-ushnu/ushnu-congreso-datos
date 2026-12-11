@@ -65,7 +65,9 @@ h1.asunto { font-size: 1.08rem; line-height: 1.45; font-weight: 650; }
 .barra.ancha i { border-radius: 0 4px 4px 0; }
 .barra.apilada .aus, .punto.aus-l { background: var(--azul); }
 .barra.apilada .lic, .punto.lic-l { background: #9fb0e0; }
-.punto.aus-l, .punto.lic-l { vertical-align: -2px; margin-left: 8px; }
+.barra.apilada .par, .punto.par-l { background: #d9a514; }
+.botones-fila { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+.punto.aus-l, .punto.lic-l, .punto.par-l { vertical-align: -2px; margin-left: 8px; }
 .metodo { margin: 10px 0; color: var(--gris); font-size: .92rem; }
 @media (max-width: 600px) { .fila-barra { grid-template-columns: 1fr 60px; } .fila-barra .barra { grid-column: 1 / -1; grid-row: 2; } }
 svg.serie { max-width: 760px; display: block; }
@@ -209,5 +211,5 @@ a.sigla:hover { box-shadow: none; background: #f4f4f7; }
 [hidden] { display: none !important; }
 .vis-tops.cuatro { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 @media (max-width: 700px) { .vis-tops.cuatro { grid-template-columns: 1fr; } }
-[data-ina-vista] .fila-barra { grid-template-columns: minmax(160px, 260px) 1fr 150px; }
-@media (max-width: 600px) { [data-ina-vista] .fila-barra { grid-template-columns: 1fr 130px; } }
+[data-ina-vista] .fila-barra { grid-template-columns: minmax(160px, 260px) 1fr 190px; }
+@media (max-width: 600px) { [data-ina-vista] .fila-barra { grid-template-columns: 1fr 160px; } }

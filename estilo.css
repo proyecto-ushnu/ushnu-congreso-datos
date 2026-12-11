@@ -53,3 +53,20 @@ td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
 .tarjeta .leyenda { columns: 2; font-size: .88rem; }
 summary { cursor: pointer; margin-top: 1.4em; }
 h1.asunto { font-size: 1.08rem; line-height: 1.45; font-weight: 650; }
+.etq-mapa { font: 700 13px system-ui, sans-serif; fill: var(--tinta); paint-order: stroke; stroke: #fff; stroke-width: 4px; }
+.eje { font: 12px system-ui, sans-serif; fill: var(--gris); }
+.matriz { width: auto; }
+.matriz td.celda { min-width: 64px; text-align: center; }
+.barras { display: grid; gap: 6px; max-width: 760px; }
+.fila-barra { display: grid; grid-template-columns: minmax(160px, 260px) 1fr 70px; gap: 10px; align-items: center; font-size: .92rem; }
+.fila-barra b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+.barra.ancha { height: 14px; display: flex; gap: 2px; background: #f0f0f3; }
+.barra.ancha i { border-radius: 0 4px 4px 0; }
+.barra.apilada .aus, .punto.aus-l { background: var(--azul); }
+.barra.apilada .lic, .punto.lic-l { background: #9fb0e0; }
+.punto.aus-l, .punto.lic-l { vertical-align: -2px; margin-left: 8px; }
+.metodo { margin: 10px 0; color: var(--gris); font-size: .92rem; }
+@media (max-width: 600px) { .fila-barra { grid-template-columns: 1fr 60px; } .fila-barra .barra { grid-column: 1 / -1; grid-row: 2; } }
+svg.serie { max-width: 760px; display: block; }
+.fila-barra { grid-template-columns: minmax(160px, 260px) 1fr 110px; }
+@media (max-width: 600px) { .fila-barra { grid-template-columns: 1fr 90px; } }

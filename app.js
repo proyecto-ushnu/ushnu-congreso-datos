@@ -210,18 +210,31 @@
       <details><summary><h2 style="display:inline">${vot ? 'Votación nominal' : 'Lista de asistencia'}</h2></summary><div class="tabla"><table><thead><tr><th>Nombre</th><th>Bancada</th><th>${vot ? 'Voto' : 'Asistencia'}</th></tr></thead><tbody>${nominal}</tbody></table></div></details>`;
   }
 
-  async function composicion(c, f) {
+  // Tramos de composición: actas seguidas con la misma bancada impresa para cada escaño.
+  function tramosComposicion(d) {
+    const out = [];
+    for (const e of d.eventos) {
+      const t = out[out.length - 1];
+      if (t && t.e.b === e.b) { t.hasta = e.fecha; t.fechas.add(e.fecha); continue; }
+      out.push({ e, desde: e.fecha, hasta: e.fecha, fechas: new Set([e.fecha]) });
+    }
+    return out;
+  }
+  const rango = (t) => (t.desde === t.hasta ? `el ${fecha(t.desde)}` : `del ${fecha(t.desde)} al ${fecha(t.hasta)}`);
+
+  async function composicion(c, n) {
     const d = await cargar(c);
-    const fechas = [...new Set(d.eventos.map((e) => e.fecha))];
-    f = f && fechas.includes(f) ? f : fechas[fechas.length - 1];
-    const e = d.eventos.filter((x) => x.fecha === f).pop();
-    const cambios = d.parlamentarios.filter((m) => m.tramos.length > 1);
-    return `<h1>${CAMARAS[c]}: composición por fecha</h1>
-      <div class="filtros"><label>Fecha <select id="fecha-comp">${fechas.map((x) => `<option value="${x}"${x === f ? ' selected' : ''}>${fecha(x)}</option>`).join('')}</select></label></div>
-      <p class="meta">Bancada de cada parlamentario según la sigla impresa en el último acta de ese día (${e.hora}).</p>
-      ${hemiciclo(d, e, 'bancada')}
-      <h2>Cambios de bancada</h2>
-      ${cambios.length ? `<ul class="lista">${cambios.map((m) => `<li><a href="#/${c}/p/${m.id}">${esc(m.nombre)}</a>: ${m.tramos.map((t) => `${t.sigla} (${fecha(t.desde)} – ${fecha(t.hasta)})`).join(' → ')}</li>`).join('')}</ul>` : '<p>Ninguno en las actas leídas.</p>'}`;
+    const tramos = tramosComposicion(d);
+    const k = n !== undefined && tramos[+n] ? +n : tramos.length - 1;
+    const t = tramos[k], antes = tramos[k - 1];
+    const cambios = antes ? d.parlamentarios.map((m, i) => [m, d.sigla(antes.e, i), d.sigla(t.e, i)]).filter(([, x, y]) => x && y && x !== y) : [];
+    const lista = tramos.map((x, j) => `<li>${j === k ? '<b>' : `<a href="#/${c}/composicion/${j}">`}${rango(x)[0].toUpperCase() + rango(x).slice(1)}${j === k ? '</b>' : '</a>'} <span class="meta">· ${x.fechas.size} ${x.fechas.size === 1 ? 'sesión' : 'sesiones'}${j === tramos.length - 1 ? ' · composición actual' : ''}</span></li>`).join('');
+    return `<h1>${CAMARAS[c]}: composición</h1>
+      <p class="meta">Bancada de cada parlamentario según la sigla impresa en las actas. Cada tramo reúne las sesiones con la misma composición; uno nuevo empieza cuando alguien cambia de bancada.</p>
+      <ol class="lista tramos">${lista}</ol>
+      <h2>${rango(t)[0].toUpperCase() + rango(t).slice(1)}</h2>
+      ${hemiciclo(d, t.e, 'bancada')}
+      ${antes ? `<h2>Qué cambió respecto del tramo anterior</h2><ul class="lista">${cambios.map(([m, x, y]) => `<li><a href="#/${c}/p/${m.id}">${esc(m.nombre)}</a>: de ${x} a ${y}</li>`).join('')}</ul>` : ''}`;
   }
 
   async function parlamentarios(c) {
@@ -281,6 +294,120 @@
       <p class="meta"><a href="datos/${c}.json">Descargar los datos de ${CAMARAS[c]} (JSON)</a></p>`;
   }
 
+  // ---------- Análisis ----------
+
+  const pctN = (x) => Math.round(100 * x) + ' %';
+  // Mayoría S/N/A de una bancada en una votación (con todos sus miembros).
+  function mayorias(d, e) {
+    const n = {};
+    for (let i = 0; i < e.v.length; i++) {
+      const s = d.sigla(e, i), v = e.v[i];
+      if (!s || !'SNA'.includes(v)) continue;
+      (n[s] = n[s] || { S: 0, N: 0, A: 0 })[v]++;
+    }
+    const out = {};
+    for (const [s, c] of Object.entries(n)) {
+      const o = Object.entries(c).sort((a, b) => b[1] - a[1]);
+      out[s] = { may: o[0][1] > o[1][1] ? o[0][0] : null, con: o[0][1], tot: o[0][1] + o[1][1] + o[2][1] };
+    }
+    return out;
+  }
+
+  function mapaAlianzas(d, w) {
+    const W = 640, H = 420, m = 24;
+    const sx = (x) => m + ((x + 1.05) / 2.1) * (W - 2 * m), sy = (y) => m + ((1.05 - y) / 2.1) * (H - 2 * m);
+    const cent = {};
+    const puntos = w.puntos.map(([i, x, y, s]) => {
+      const p = d.parlamentarios[i];
+      (cent[s] = cent[s] || []).push([x, y]);
+      return `<a href="#/${d.c}/p/${p.id}"><circle cx="${sx(x).toFixed(1)}" cy="${sy(y).toFixed(1)}" r="6" fill="${d.color[s] || '#c8c8c8'}" stroke="#fff" stroke-width="2"><title>${esc(p.nombre)} (${s})</title></circle></a>`;
+    }).join('');
+    const etiquetas = Object.entries(cent).filter(([, v]) => v.length >= 3).map(([s, v]) => {
+      const x = v.reduce((a, p) => a + p[0], 0) / v.length, y = v.reduce((a, p) => a + p[1], 0) / v.length;
+      return `<text x="${sx(x).toFixed(1)}" y="${(sy(y) - 12).toFixed(1)}" text-anchor="middle" class="etq-mapa">${s}</text>`;
+    }).join('');
+    const ley = d.siglas.filter((s) => cent[s.sigla]).map((s) => `<li><span class="punto" style="background:${s.color}"></span>${esc(s.nombre)} (${s.sigla})<b>${cent[s.sigla].length}</b></li>`).join('');
+    return `<div class="hemi"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="Mapa de alianzas: cada punto es un parlamentario; los que votan parecido quedan cerca">
+      <rect x="0" y="0" width="${W}" height="${H}" fill="#fff" rx="10"/><line x1="${W / 2}" y1="${m}" x2="${W / 2}" y2="${H - m}" stroke="#ececf0"/><line x1="${m}" y1="${H / 2}" x2="${W - m}" y2="${H / 2}" stroke="#ececf0"/>
+      ${puntos}${etiquetas}</svg><ul class="leyenda">${ley}</ul></div>`;
+  }
+
+  function coincidencias(d, vots) {
+    const siglas = d.siglas.map((s) => s.sigla);
+    const par = {}, coh = {};
+    for (const e of vots) {
+      const M = mayorias(d, e);
+      for (const a of siglas) {
+        if (!M[a]) continue;
+        (coh[a] = coh[a] || [0, 0]); coh[a][0] += M[a].con; coh[a][1] += M[a].tot;
+        for (const b of siglas) {
+          if (!M[b] || !M[a].may || !M[b].may) continue;
+          const k = a + '|' + b; (par[k] = par[k] || [0, 0]); par[k][1]++; if (M[a].may === M[b].may) par[k][0]++;
+        }
+      }
+    }
+    const activas = siglas.filter((s) => coh[s] && coh[s][1] >= 3 * vots.length);
+    // Escala secuencial de un solo tono (azul Ushnu): más oscuro = coinciden más.
+    const tono = (x) => `rgba(31,42,104,${(0.08 + 0.92 * x).toFixed(2)})`;
+    const celdas = activas.map((a) => `<tr><th>${a}</th>${activas.map((b) => {
+      if (a === b) return '<td class="n celda">—</td>';
+      const [c, t] = par[a + '|' + b] || [0, 0];
+      const x = t ? c / t : 0;
+      return `<td class="n celda" style="background:${tono(x)};color:${x > 0.55 ? '#fff' : 'var(--tinta)'}" title="${a} y ${b} votaron igual (mayoría de cada bancada) en ${c} de ${t} votaciones">${t ? pctN(x) : '—'}</td>`;
+    }).join('')}</tr>`).join('');
+    const cohes = activas.map((s) => [s, coh[s][0] / coh[s][1]]).sort((a, b) => b[1] - a[1]);
+    const barras = cohes.map(([s, x]) => `<div class="fila-barra"><span>${esc(d.siglas.find((z) => z.sigla === s).nombre)}</span><div class="barra ancha"><i style="width:${(x * 100).toFixed(1)}%;background:${d.color[s]}"></i></div><b>${pctN(x)}</b></div>`).join('');
+    return { matriz: `<div class="tabla"><table class="matriz"><thead><tr><th></th>${activas.map((s) => `<th class="n">${s}</th>`).join('')}</tr></thead><tbody>${celdas}</tbody></table></div>`, barras };
+  }
+
+  function inasistencias(d) {
+    const asis = d.eventos.filter((e) => e.tipo === 'asistencia');
+    const filas = d.parlamentarios.map((m, i) => {
+      let a = 0, l = 0, n = 0;
+      for (const e of asis) { const v = e.v[i]; if (v === '-') continue; n++; if (v === 'a') a++; else if (LICENCIA.includes(v)) l++; }
+      return { m, a, l, n };
+    }).sort((x, y) => (y.a - x.a) || (y.l - x.l)).slice(0, 15);
+    const max = Math.max(...filas.map((f) => f.a + f.l), 1);
+    const barras = filas.map((f) => `<div class="fila-barra"><a href="#/${d.c}/p/${f.m.id}">${esc(f.m.nombre)}</a><div class="barra ancha apilada" title="${f.a} ausencias y ${f.l} licencias en ${f.n} llamados de asistencia"><i style="width:${(100 * f.a / max).toFixed(1)}%" class="aus"></i><i style="width:${(100 * f.l / max).toFixed(1)}%" class="lic"></i></div><b>${f.a}${f.l ? ` <span class="meta">+ ${f.l} lic.</span>` : ''}</b></div>`).join('');
+    // Asistencia de cada llamado: puntos unidos, con el porcentaje de presentes.
+    const W = 640, H = 200, m = 30, mi = 48;
+    const xs = (k) => mi + (k / Math.max(asis.length - 1, 1)) * (W - mi - m), ys = (x) => H - m - x * (H - 2 * m);
+    const val = asis.map((e) => { const n = cuenta(e); return ((n.p || 0) + (n.P || 0)) / e.v.length; });
+    const linea = val.map((x, k) => `${k ? 'L' : 'M'}${xs(k).toFixed(1)},${ys(x).toFixed(1)}`).join('');
+    const pts = val.map((x, k) => `<circle cx="${xs(k).toFixed(1)}" cy="${ys(x).toFixed(1)}" r="4" fill="var(--azul)" stroke="#fff" stroke-width="2"><title>${fecha(asis[k].fecha)}, ${asis[k].hora}: ${pctN(x)} presentes</title></circle>`).join('');
+    const guias = [0.5, 0.75, 1].map((x) => `<line x1="${mi}" x2="${W - m}" y1="${ys(x)}" y2="${ys(x)}" stroke="#ececf0"/><text x="${mi - 6}" y="${ys(x) + 4}" text-anchor="end" class="eje">${pctN(x)}</text>`).join('');
+    const serie = `<svg class="serie" viewBox="0 0 ${W} ${H}" role="img" aria-label="Porcentaje de presentes en cada llamado de asistencia">${guias}<path d="${linea}" fill="none" stroke="var(--azul)" stroke-width="2"/>${pts}<text x="${mi}" y="${H - 8}" class="eje">${fecha(asis[0].fecha)}</text><text x="${W - m}" y="${H - 8}" text-anchor="end" class="eje">${fecha(asis[asis.length - 1].fecha)}</text></svg>`;
+    return { barras, serie, n: asis.length };
+  }
+
+  async function analisis(c, wid) {
+    const d = await cargar(c);
+    const ws = d.alianzas;
+    const w = ws.find((x) => x.id === wid) || ws[0];
+    const vots = w ? d.votaciones.filter((e) => e.sust && e.fecha >= w.desde && e.fecha <= w.hasta) : [];
+    const co = coincidencias(d, vots), ina = inasistencias(d);
+    const selector = ws.map((x) => `<button data-ventana="${x.id}" aria-pressed="${x === w}">${x.etiqueta}</button>`).join('');
+    return `<h1>${CAMARAS[c]}: análisis</h1>
+      <h2>Mapa de alianzas</h2>
+      <p>Cada punto es un parlamentario. Quienes votan parecido quedan cerca y quienes votan distinto, lejos. El mapa se calcula solo con las <b>votaciones sustantivas</b>: aquellas en las que hubo al menos dos posiciones distintas entre Sí, No y Abstención (las unánimes no dicen nada de las alianzas).</p>
+      ${ws.length ? `<div class="botones" role="group" aria-label="Periodo">${selector}</div>
+      <p class="meta">${w.votaciones} votaciones sustantivas, ${w.desde === w.hasta ? 'el ' + fecha(w.desde) : `del ${fecha(w.desde)} al ${fecha(w.hasta)}`}. El mapa reproduce el ${pctN(w.ajuste)} de las diferencias de voto${w.fuera ? `; ${w.fuera} ${w.fuera === 1 ? 'parlamentario queda' : 'parlamentarios quedan'} fuera por no compartir votos suficientes (por ejemplo, quien preside)` : ''}. Solo se dibujan los meses con al menos 15 votaciones sustantivas.</p>
+      ${mapaAlianzas(d, w)}
+      <details class="metodo"><summary>Cómo se calcula</summary><p>Cada voto se codifica como Sí = 1, No = −1 y Abstención = 0; ausencias y licencias no cuentan. Para cada par de parlamentarios se calcula la proporción de votaciones en que votaron igual, entre las que votaron ambos (al menos tres). La distancia es 1 menos esa proporción, y el escalamiento multidimensional (MDS) busca el plano que mejor la conserva. Los ejes no tienen unidades ni nombre: importan las distancias. Por convención, Fuerza Popular queda a la derecha. Es el mismo método del análisis del Congreso 2021–2026 de Ushnu.</p></details>
+      <h2>Coincidencia entre bancadas</h2>
+      <p class="meta">Porcentaje de las votaciones sustantivas del mismo periodo en que la mayoría de una bancada votó igual que la mayoría de la otra.</p>
+      ${co.matriz}
+      <h2>Cohesión de cada bancada</h2>
+      <p class="meta">Porcentaje de los votos de sus miembros que coincidieron con la mayoría de su bancada, en las votaciones sustantivas del periodo.</p>
+      <div class="barras">${co.barras}</div>` : '<p class="meta">Todavía no hay votaciones sustantivas suficientes.</p>'}
+      <h2>Asistencia en cada llamado</h2>
+      <p class="meta">Porcentaje de parlamentarios presentes en cada uno de los ${ina.n} llamados de asistencia del periodo (todas las sesiones).</p>
+      ${ina.serie}
+      <h2>Más inasistencias</h2>
+      <p class="meta">Los quince parlamentarios con más ausencias en los llamados de asistencia. <span class="punto aus-l"></span> Ausencias <span class="punto lic-l"></span> Licencias.</p>
+      <div class="barras">${ina.barras}</div>`;
+  }
+
   const noHay = () => '<h1>No encontramos esa página</h1><p><a href="#/">Volver al inicio</a></p>';
 
   // ---------- Navegación ----------
@@ -288,11 +415,12 @@
   function subnav(c, sec) {
     const nav = document.getElementById('sub');
     if (!c) { nav.hidden = true; return; }
-    const secciones = [['', 'Sesiones'], ['composicion', 'Composición'], ['parlamentarios', 'Parlamentarios'], ['estado', 'Estado de los datos']];
+    const secciones = [['', 'Sesiones'], ['composicion', 'Composición'], ['parlamentarios', 'Parlamentarios'], ['analisis', 'Análisis'], ['estado', 'Estado de los datos']];
     nav.innerHTML = `<div>${secciones.map(([k, t]) => `<a href="#/${c}${k ? '/' + k : ''}"${k === sec ? ' class="activo" aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
     nav.hidden = false;
   }
 
+  let ultimaVista = '';
   async function rutear() {
     const [c, sec = '', arg, modo] = location.hash.replace(/^#\/?/, '').split('/').map(decodeURIComponent);
     document.querySelectorAll('[data-cam]').forEach((a) => a.classList.toggle('activo', a.dataset.cam === c));
@@ -310,6 +438,7 @@
       else if (sec === 'parlamentarios') html = await parlamentarios(c);
       else if (sec === 'p') html = await parlamentario(c, arg);
       else if (sec === 'estado') html = await estado(c);
+      else if (sec === 'analisis') html = await analisis(c, arg);
       else html = noHay();
     } catch (err) {
       html = `<h1>No se pudieron cargar los datos</h1><p>${esc(err.message)}</p>`;
@@ -319,15 +448,17 @@
     const d = cache[cam] || Object.values(cache)[0];
     if (d) document.getElementById('pie-act').textContent = `Última actualización de los datos: ${new Date(d.actualizado).toLocaleString('es-PE', { dateStyle: 'long', timeStyle: 'short', timeZone: 'America/Lima' })} (hora de Lima).`;
     if (cam) buscador(cam);
+    app.querySelectorAll('[data-ventana]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/${c}/analisis/${b.dataset.ventana}`; }));
     app.querySelectorAll('[data-modo]').forEach((b) => b.addEventListener('click', () => { location.hash = `#/${c}/v/${arg}/${b.dataset.modo}`; }));
-    const sel = document.getElementById('fecha-comp');
-    if (sel) sel.addEventListener('change', () => { location.hash = `#/${c}/composicion/${sel.value}`; });
     const filtro = document.getElementById('filtro-p');
     if (filtro) filtro.addEventListener('input', () => {
       const q = norm(filtro.value.trim());
       document.querySelectorAll('#tabla-p tbody tr').forEach((tr) => { tr.hidden = q && !tr.dataset.q.includes(q); });
     });
-    if (!modo) { window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
+    // Cambiar de ventana, de modo o de tramo no mueve la página; cambiar de vista sí.
+    const vista = sec === 'analisis' || sec === 'composicion' ? c + sec : location.hash.replace(/\/(voto|bancada)$/, '');
+    if (vista !== ultimaVista) { window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
+    ultimaVista = vista;
   }
 
   window.addEventListener('hashchange', rutear);

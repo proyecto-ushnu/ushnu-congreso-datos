@@ -448,7 +448,7 @@
     const opciones = (sel) => Object.entries(porMes).map(([ym, fs]) => `<optgroup label="${mes(ym)}">${fs.map((f) => `<option value="${f}"${f === sel ? ' selected' : ''}>${fecha(f)}</option>`).join('')}</optgroup>`).join('');
     return `${titulo('h2', 'Registro de visitas', `
         <p><b>Con el parlamentario</b>: el registro lo nombra como la persona visitada (cargo senador o diputado). <b>Con su despacho</b>: la visita fue a la unidad que lleva su nombre y la recibió su personal. El registro solo anota el ingreso al edificio y a quién se visita; el motivo es el que declaró el visitante (a menudo «Normal» o «Reunión»).</p>
-        <p><b>Entidades y visitantes más frecuentes</b>: se cuentan los ingresos del periodo y del tipo elegidos. La entidad es la que declaró cada visitante, tal como la escribió: no se unen variantes («MINSA» y «Ministerio de Salud» cuentan aparte) y se omiten las vacías o «sin institución». Los visitantes se cuentan por nombre: dos personas homónimas se sumarían. Varias visitas no indican qué se trató.</p>
+        <p><b>Entidades y visitantes más frecuentes</b>: se cuentan los ingresos del periodo y del tipo elegidos. Las variantes de una misma entidad se unen: siglas («MEF», «MINSA») con su nombre completo, sin el prefijo «Entidad pública –», sin tildes ni signos ni palabras como «de» o «la», y erratas en una sola palabra («Ministerio de Slaud»). No se unen nombres que difieren en algo más (otra provincia, otro sindicato), así que alguna variante puede quedar aparte. Se omiten las vacías o «sin institución». Al pulsar una entidad se ven todas sus variantes; la tabla muestra la entidad tal como se escribió. Los visitantes se cuentan por nombre: dos personas homónimas se sumarían. Varias visitas no indican qué se trató.</p>
         <p>No se publican los números de documento de los visitantes. «Sin registros» no es lo mismo que «cero visitas»: el registro no cubre reuniones fuera de los edificios del Congreso.</p>`)}<ul class="indicadores pequenos"><li><b>${r[0]}</b> visitas registradas con el parlamentario</li><li><b>${r[1]}</b> a su despacho, recibidas por su personal</li><li><b>${r[2]}</b> eventos organizados en su despacho</li></ul>
       <p class="meta">Fuente: <a href="https://wb2server.congreso.gob.pe/regvisitastransparencia/">Registro de visitas del Congreso</a>, ${periodo}. Cada fila es un ingreso registrado en un edificio del Congreso con la persona o la unidad que la recibió; no dice qué se trató ni prueba influencia alguna.</p>
       <div class="filtros" id="vis-filtros">
@@ -472,15 +472,17 @@
     if (!caja || !cuerpo) return;
     const POR = 25, ctrl = (k) => caja.querySelector(`[data-f="${k}"]`);
     const inicial = { desde: ctrl('desde').value, hasta: ctrl('hasta').value };
-    const claves = filas.map((x) => norm(x[4] + ' ' + x[5] + ' ' + x[6]));
+    // x[11]: entidad unificada (siglas, prefijos y erratas), solo cuando difiere de la declarada.
+    const ent = (x) => (x.length > 11 ? x[11] : x[5]);
+    const claves = filas.map((x) => norm(x[4] + ' ' + x[5] + ' ' + x[6] + ' ' + ent(x)));
     let pagina = 0;
     const top = (lista, campo, excluir) => {
       const c = new Map();
       for (const x of lista) {
-        const k = norm(x[campo]).replace(/\s+/g, ' ').trim();
+        const t = campo === 5 ? ent(x) : x[campo], k = norm(t).replace(/\s+/g, ' ').trim();
         if (excluir && excluir.test(k)) continue;
         const v = c.get(k) || { n: 0, txt: {} };
-        v.n++; v.txt[x[campo]] = (v.txt[x[campo]] || 0) + 1; c.set(k, v);
+        v.n++; v.txt[t] = (v.txt[t] || 0) + 1; c.set(k, v);
       }
       return [...c.values()].sort((a, b) => b.n - a.n).slice(0, 5)
         .map((v) => [Object.entries(v.txt).sort((a, b) => b[1] - a[1])[0][0], v.n]);
@@ -815,7 +817,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211g').then(({ montar }) => {
+    import('./coord3d.js?v=20261211h').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {
@@ -866,7 +868,7 @@
     return `<ol class="top-lista">${items.map(([t, n, np, bs]) => `<li><span class="top-lista__t">${esc(t)}</span>
       <span class="meta">${n} ${n === 1 ? 'visita' : 'visitas'}${np > 1 ? ` · a ${np} parlamentarios` : ''}</span>${conBancadas && bs.length ? `<span class="top-lista__b">${bs.map((b) => sigla(d, b)).join('')}</span>` : ''}</li>`).join('')}</ol>`;
   }
-  const AYUDA_TOPS = '<p>Ingresos registrados en el <a href="https://wb2server.congreso.gob.pe/regvisitastransparencia/">registro de visitas del Congreso</a> con un parlamentario o con su despacho (no se cuentan los invitados a eventos). La entidad es la que declaró cada visitante, tal como la escribió: no se unen variantes («MINSA» y «Ministerio de Salud» cuentan aparte) y se omiten las vacías o «sin institución». Los visitantes se cuentan por nombre: dos homónimos se sumarían.</p><p>Las visitas se atribuyen a la bancada actual de cada parlamentario (la de su última acta). «A más bancadas»: quienes visitaron a parlamentarios de más bancadas distintas (al menos dos), luego a más parlamentarios. Una visita no dice qué se trató ni prueba influencia.</p>';
+  const AYUDA_TOPS = '<p>Ingresos registrados en el <a href="https://wb2server.congreso.gob.pe/regvisitastransparencia/">registro de visitas del Congreso</a> con un parlamentario o con su despacho (no se cuentan los invitados a eventos). Las variantes de una misma entidad se unen: siglas («MEF», «MINSA») con su nombre completo, sin el prefijo «Entidad pública –», sin tildes ni signos ni palabras como «de» o «la», y erratas en una sola palabra («Ministerio de Slaud»). No se unen nombres que difieren en algo más (otra provincia, otro sindicato), así que alguna variante puede quedar aparte. Se omiten las vacías o «sin institución». Al pulsar una entidad se ven todas sus variantes; la tabla muestra la entidad tal como se escribió. Los visitantes se cuentan por nombre: dos homónimos se sumarían.</p><p>Las visitas se atribuyen a la bancada actual de cada parlamentario (la de su última acta). «A más bancadas»: quienes visitaron a parlamentarios de más bancadas distintas (al menos dos), luego a más parlamentarios. Una visita no dice qué se trató ni prueba influencia.</p>';
   async function visitasCamara(d) {
     const v = (await cargarFicha(d.c)).visitas, k = v.camara;
     if (!k || !k.visitas) return '';

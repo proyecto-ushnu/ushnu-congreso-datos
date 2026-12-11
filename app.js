@@ -10,8 +10,6 @@
     m: ['Licencia por Mesa Directiva', '#4fc3f7'], '-': ['Sin dato', '#ffffff'], '?': ['Código desconocido', '#000000'],
   };
   const LICENCIA = 'eolvgcmu';
-  // Paleta de Okabe e Ito (distinguible con daltonismo); no son los colores de los partidos.
-  const PALETA = ['#E69F00', '#56B4E9', '#009E73', '#0072B2', '#D55E00', '#CC79A7', '#F0E442', '#999999'];
   const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'setiembre', 'octubre', 'noviembre', 'diciembre'];
   const cache = {};
   let proyectos = {};
@@ -31,7 +29,7 @@
     ]);
     proyectos = p;
     d.c = c;
-    d.color = Object.fromEntries(d.siglas.map((s, i) => [s.sigla, PALETA[i % PALETA.length]]));
+    d.color = Object.fromEntries(d.siglas.map((s) => [s.sigla, s.color]));  // color oficial de cada bancada
     d.sigla = (e, i) => (e.b[i] === '-' ? '' : d.siglas[e.b.charCodeAt(i) - 65].sigla);
     d.votaciones = d.eventos.filter((e) => e.tipo === 'votacion');
     d.porId = Object.fromEntries(d.eventos.map((e) => [e.id, e]));

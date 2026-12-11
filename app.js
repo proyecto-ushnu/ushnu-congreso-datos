@@ -440,21 +440,83 @@
     const periodo = `del ${fecha(desde)} al ${fecha(hasta)}`;
     if (!r) return `<p><b>Sin registros atribuidos</b> en el registro de visitas del Congreso ${periodo}: ninguna visita figura con este parlamentario como anfitrión ni en su despacho. Eso no equivale a cero reuniones (pudo haberlas fuera de los edificios del Congreso).</p>`;
     const datos = await fetch(`datos/visitas/${d.c}/${m.id}.json`, { cache: 'no-cache' }).then((x) => x.json());
-    despues.push(() => montarFiltroTabla('vis', ['rel']));
-    const filas = datos.filas.slice().reverse();
-    const MAX = 400;
-    const tr = filas.slice(0, MAX).map((x) => `<tr data-rel="${x[3]}" data-q="${esc(norm(x[4] + ' ' + x[5] + ' ' + x[6]))}"><td>${x[0]}</td><td>${esc(x[1])}${x[2] ? '–' + esc(x[2]) : ''}</td><td>${esc(x[4])}</td><td>${esc(x[5]) || '<span class="meta">—</span>'}</td><td>${esc(x[6])}</td>
-      <td>${REL_TXT[x[3]]}${x[7] ? `<br><span class="meta">${esc(x[7])} (${esc(x[8].toLowerCase())})</span>` : ''}</td><td class="meta">${esc(x[10] || x[9])}</td></tr>`).join('');
+    const filas = datos.filas.slice().reverse();  // más recientes primero
+    despues.push(() => montarVisitas(filas));
+    const dias = [...new Set(filas.map((x) => x[0]))];  // descendente
+    const porMes = {};
+    dias.forEach((f) => (porMes[f.slice(0, 7)] = porMes[f.slice(0, 7)] || []).push(f));
+    const opciones = (sel) => Object.entries(porMes).map(([ym, fs]) => `<optgroup label="${mes(ym)}">${fs.map((f) => `<option value="${f}"${f === sel ? ' selected' : ''}>${fecha(f)}</option>`).join('')}</optgroup>`).join('');
     return `${titulo('h2', 'Registro de visitas', `
         <p><b>Con el parlamentario</b>: el registro lo nombra como la persona visitada (cargo senador o diputado). <b>Con su despacho</b>: la visita fue a la unidad que lleva su nombre y la recibió su personal. El registro solo anota el ingreso al edificio y a quién se visita; el motivo es el que declaró el visitante (a menudo «Normal» o «Reunión»).</p>
+        <p><b>Entidades y visitantes más frecuentes</b>: se cuentan los ingresos del periodo y del tipo elegidos. La entidad es la que declaró cada visitante, tal como la escribió: no se unen variantes («MINSA» y «Ministerio de Salud» cuentan aparte) y se omiten las vacías o «sin institución». Los visitantes se cuentan por nombre: dos personas homónimas se sumarían. Varias visitas no indican qué se trató.</p>
         <p>No se publican los números de documento de los visitantes. «Sin registros» no es lo mismo que «cero visitas»: el registro no cubre reuniones fuera de los edificios del Congreso.</p>`)}<ul class="indicadores pequenos"><li><b>${r[0]}</b> visitas registradas con el parlamentario</li><li><b>${r[1]}</b> a su despacho, recibidas por su personal</li><li><b>${r[2]}</b> eventos organizados en su despacho</li></ul>
       <p class="meta">Fuente: <a href="https://wb2server.congreso.gob.pe/regvisitastransparencia/">Registro de visitas del Congreso</a>, ${periodo}. Cada fila es un ingreso registrado en un edificio del Congreso con la persona o la unidad que la recibió; no dice qué se trató ni prueba influencia alguna.</p>
-      <div class="filtros" id="vis-filtros"><input type="search" data-f="q" placeholder="Buscar visitante, entidad o motivo" aria-label="Buscar visitas">
-        <label>Con <select data-f="rel"><option value="">Todas</option><option value="reunion">el parlamentario</option><option value="despacho">su despacho</option></select></label><span class="meta" data-cuenta></span></div>
-      <div class="tabla"><table id="vis-tabla"><thead><tr><th>Fecha</th><th>Hora</th><th>Visitante</th><th>Entidad declarada</th><th>Motivo</th><th>Recibido por</th><th>Lugar</th></tr></thead><tbody>${tr}</tbody></table></div>
-      ${filas.length > MAX ? `<p class="meta">Se muestran las ${MAX} más recientes de ${filas.length}. <a href="datos/visitas/${d.c}/${m.id}.json">Descargar todas (JSON)</a>.</p>` : ''}
+      <div class="filtros" id="vis-filtros">
+        <label>Desde <select data-f="desde">${opciones(dias[dias.length - 1])}</select></label>
+        <label>Hasta <select data-f="hasta">${opciones(dias[0])}</select></label>
+        <label>Con <select data-f="rel"><option value="">Todas</option><option value="reunion">el parlamentario</option><option value="despacho">su despacho</option></select></label>
+        <input type="search" data-f="q" placeholder="Buscar visitante, entidad o motivo" aria-label="Buscar visitas">
+        <button type="button" class="boton-texto" data-vis="limpiar">Quitar filtros</button></div>
+      <div class="vis-tops" id="vis-tops"></div>
+      <div class="tabla"><table id="vis-tabla"><thead><tr><th>Fecha</th><th>Hora</th><th>Visitante</th><th>Entidad declarada</th><th>Motivo</th><th>Recibido por</th><th>Lugar</th></tr></thead><tbody></tbody></table></div>
+      <nav class="paginas" id="vis-paginas" aria-label="Páginas de visitas"></nav>
+      <p class="meta"><a href="datos/visitas/${d.c}/${m.id}.json">Descargar todas las visitas (JSON)</a></p>
       ${datos.eventos.length ? `<h2>Eventos y ceremonias</h2><p class="meta">Invitaciones masivas registradas en su despacho: se muestra cuántos invitados ingresaron, no sus nombres.</p>
         <div class="tabla"><table><thead><tr><th>Fecha</th><th>Evento</th><th>Lugar</th><th class="n">Invitados registrados</th></tr></thead><tbody>${datos.eventos.slice().reverse().map((e) => `<tr><td>${e[0]}</td><td>${largo(e[1], 110)}</td><td class="meta">${esc(e[2])}</td><td class="n">${e[3]}</td></tr>`).join('')}</tbody></table></div>` : ''}`;
+  }
+
+  // Visitas: filtros, cinco más frecuentes y páginas de 25, todo en el navegador (el JSON ya trae todas).
+  const SIN_ENTIDAD = /^(|-+|\.+|s\.?\/?\s?[in]\.?|sin|sin institucion|ningun[ao]?|particular|independiente|no|no aplica|n\/a|na)$/;
+  function montarVisitas(filas) {
+    const caja = document.getElementById('vis-filtros'), cuerpo = document.querySelector('#vis-tabla tbody');
+    if (!caja || !cuerpo) return;
+    const POR = 25, ctrl = (k) => caja.querySelector(`[data-f="${k}"]`);
+    const inicial = { desde: ctrl('desde').value, hasta: ctrl('hasta').value };
+    const claves = filas.map((x) => norm(x[4] + ' ' + x[5] + ' ' + x[6]));
+    let pagina = 0;
+    const top = (lista, campo, excluir) => {
+      const c = new Map();
+      for (const x of lista) {
+        const k = norm(x[campo]).replace(/\s+/g, ' ').trim();
+        if (excluir && excluir.test(k)) continue;
+        const v = c.get(k) || { n: 0, txt: {} };
+        v.n++; v.txt[x[campo]] = (v.txt[x[campo]] || 0) + 1; c.set(k, v);
+      }
+      return [...c.values()].sort((a, b) => b.n - a.n).slice(0, 5)
+        .map((v) => [Object.entries(v.txt).sort((a, b) => b[1] - a[1])[0][0], v.n]);
+    };
+    const bloque = (tit, items) => `<div><h3>${tit}</h3>${items.length ? `<ol>${items.map(([t, n]) => `<li><button type="button" data-buscar="${esc(t)}" title="Ver estas visitas">${esc(t)}</button><span class="meta">${n} ${n === 1 ? 'visita' : 'visitas'}</span></li>`).join('')}</ol>` : '<p class="meta">Sin datos en este rango.</p>'}</div>`;
+    const pintar = () => {
+      let { desde, hasta } = { desde: ctrl('desde').value, hasta: ctrl('hasta').value };
+      if (desde > hasta) [desde, hasta] = [hasta, desde];
+      const rel = ctrl('rel').value, q = norm(ctrl('q').value.trim());
+      const enRango = filas.filter((x) => x[0] >= desde && x[0] <= hasta && (!rel || x[3] === rel));
+      const vis = filas.filter((x, k) => x[0] >= desde && x[0] <= hasta && (!rel || x[3] === rel) && (!q || claves[k].includes(q)));
+      document.getElementById('vis-tops').innerHTML = bloque('Entidades declaradas más frecuentes', top(enRango, 5, SIN_ENTIDAD)) + bloque('Visitantes más frecuentes', top(enRango, 4));
+      const total = Math.max(1, Math.ceil(vis.length / POR));
+      pagina = Math.min(pagina, total - 1);
+      cuerpo.innerHTML = vis.slice(pagina * POR, (pagina + 1) * POR).map((x) => `<tr><td>${x[0]}</td><td>${esc(x[1])}${x[2] ? '–' + esc(x[2]) : ''}</td><td>${esc(x[4])}</td><td>${esc(x[5]) || '<span class="meta">—</span>'}</td><td>${esc(x[6])}</td>
+        <td>${REL_TXT[x[3]]}${x[7] ? `<br><span class="meta">${esc(x[7])} (${esc(x[8].toLowerCase())})</span>` : ''}</td><td class="meta">${esc(x[10] || x[9])}</td></tr>`).join('') || '<tr><td colspan="7" class="meta">Ninguna visita con estos filtros.</td></tr>';
+      const nav = document.getElementById('vis-paginas');
+      nav.innerHTML = `<span class="meta">${vis.length} ${vis.length === 1 ? 'visita' : 'visitas'}${vis.length ? ` · ${pagina * POR + 1}–${Math.min(vis.length, (pagina + 1) * POR)}` : ''}</span>
+        ${total > 1 ? `<button type="button" data-pag="0" ${pagina ? '' : 'disabled'} aria-label="Primera página">«</button><button type="button" data-pag="${pagina - 1}" ${pagina ? '' : 'disabled'}>‹ Anterior</button>
+        <span>Página ${pagina + 1} de ${total}</span>
+        <button type="button" data-pag="${pagina + 1}" ${pagina < total - 1 ? '' : 'disabled'}>Siguiente ›</button><button type="button" data-pag="${total - 1}" ${pagina < total - 1 ? '' : 'disabled'} aria-label="Última página">»</button>` : ''}`;
+    };
+    caja.addEventListener('input', () => { pagina = 0; pintar(); });
+    caja.querySelector('[data-vis="limpiar"]').addEventListener('click', () => {
+      ctrl('desde').value = inicial.desde; ctrl('hasta').value = inicial.hasta; ctrl('rel').value = ''; ctrl('q').value = ''; pagina = 0; pintar();
+    });
+    document.getElementById('vis-paginas').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-pag]'); if (!b) return;
+      pagina = +b.dataset.pag; pintar();
+      document.getElementById('vis-tabla').scrollIntoView({ block: 'start', behavior: 'smooth' });
+    });
+    document.getElementById('vis-tops').addEventListener('click', (ev) => {
+      const b = ev.target.closest('[data-buscar]'); if (!b) return;
+      ctrl('q').value = b.dataset.buscar; pagina = 0; pintar();
+    });
+    pintar();
   }
 
   async function estado(c) {
@@ -704,7 +766,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211e').then(({ montar }) => {
+    import('./coord3d.js?v=20261211f').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {

@@ -160,3 +160,8 @@ tr.alerta td { background: #fff4d6; }
 .lista li .meta .desenlace { font-size: .92rem; }
 /* Ficha del parlamentario seleccionado, en la columna derecha de las coordenadas */
 .micro.en-lado { position: relative; z-index: auto; width: auto; box-shadow: none; border: 1px solid var(--azul); margin-bottom: 14px; }
+/* Columna de cohesión dentro de la matriz de coincidencias */
+.matriz th.cohesion, .matriz td.cohesion { padding-left: 24px; text-align: left; white-space: nowrap; border-left: 1px solid var(--linea); background: #fff; }
+.matriz td.cohesion .coh-in { display: flex; align-items: center; gap: 10px; min-width: 210px; }
+.matriz td.cohesion .barra { flex: 1; min-width: 120px; height: 12px; }
+.matriz td.cohesion b { min-width: 3.2em; text-align: right; }

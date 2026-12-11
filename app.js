@@ -704,7 +704,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211d').then(({ montar }) => {
+    import('./coord3d.js?v=20261211e').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {
@@ -733,18 +733,18 @@
         }
       }
     }
-    const activas = siglas.filter((s) => coh[s] && coh[s][1] >= 3 * vots.length);
+    // Filas y columnas en el mismo orden, de más a menos cohesionada: la diagonal queda en su sitio.
+    const activas = siglas.filter((s) => coh[s] && coh[s][1] >= 3 * vots.length).sort((a, b) => coh[b][0] / coh[b][1] - coh[a][0] / coh[a][1]);
     // Escala secuencial de un solo tono (azul Ushnu): más oscuro = coinciden más.
     const tono = (x) => `rgba(31,42,104,${(0.08 + 0.92 * x).toFixed(2)})`;
-    const celdas = activas.map((a) => `<tr><th>${a}</th>${activas.map((b) => {
+    const nombre = (s) => esc(d.siglas.find((z) => z.sigla === s).nombre);
+    const celdas = activas.map((a) => `<tr><th title="${nombre(a)}"><span class="punto" style="background:${d.color[a]}"></span> ${a}</th>${activas.map((b) => {
       if (a === b) return '<td class="n celda">—</td>';
       const [c, t] = par[a + '|' + b] || [0, 0];
       const x = t ? c / t : 0;
       return `<td class="n celda" style="background:${tono(x)};color:${x > 0.55 ? '#fff' : 'var(--tinta)'}" title="${a} y ${b} votaron igual (mayoría de cada bancada) en ${c} de ${t} votaciones">${t ? pctN(x) : '—'}</td>`;
-    }).join('')}</tr>`).join('');
-    const cohes = activas.map((s) => [s, coh[s][0] / coh[s][1]]).sort((a, b) => b[1] - a[1]);
-    const barras = cohes.map(([s, x]) => `<div class="fila-barra"><span>${esc(d.siglas.find((z) => z.sigla === s).nombre)}</span><div class="barra ancha"><i style="width:${(x * 100).toFixed(1)}%;background:${d.color[s]}"></i></div><b>${pctN(x)}</b></div>`).join('');
-    return { matriz: `<div class="tabla"><table class="matriz"><thead><tr><th></th>${activas.map((s) => `<th class="n">${s}</th>`).join('')}</tr></thead><tbody>${celdas}</tbody></table></div>`, barras };
+    }).join('')}${(() => { const x = coh[a][0] / coh[a][1]; return `<td class="cohesion" title="${nombre(a)}: ${coh[a][0]} de ${coh[a][1]} votos con la mayoría de su bancada"><div class="coh-in"><div class="barra"><i style="width:${(x * 100).toFixed(1)}%;background:${d.color[a]}"></i></div><b>${pctN(x)}</b></div></td>`; })()}</tr>`).join('');
+    return { matriz: `<div class="tabla"><table class="matriz"><thead><tr><th></th>${activas.map((s) => `<th class="n" title="${nombre(s)}">${s}</th>`).join('')}<th class="cohesion">Cohesión interna</th></tr></thead><tbody>${celdas}</tbody></table></div>` };
   }
 
   function inasistencias(d) {
@@ -842,10 +842,9 @@
       <p class="meta">${w.votaciones} votaciones sustantivas, ${w.desde === w.hasta ? 'el ' + fecha(w.desde) : `del ${fecha(w.desde)} al ${fecha(w.hasta)}`}.</p>
       ${coordenadas(d, w, met, dims)}
 
-      ${titulo('h2', 'Coincidencia entre bancadas', '<p>Porcentaje de las votaciones sustantivas del mismo periodo en que la mayoría de una bancada votó igual que la mayoría de la otra.</p>')}
-      ${co.matriz}
-      ${titulo('h2', 'Cohesión de cada bancada', '<p>Porcentaje de los votos de sus miembros que coincidieron con la mayoría de su bancada, en las votaciones sustantivas del periodo.</p>')}
-      <div class="barras">${co.barras}</div>` : '<p class="meta">Todavía no hay votaciones sustantivas suficientes.</p>'}
+      ${titulo('h2', 'Bancadas: coincidencia y cohesión', '<p><b>Coincidencia</b> (celdas): porcentaje de las votaciones sustantivas del periodo en que la mayoría de una bancada votó igual que la mayoría de la otra. Más oscuro, más coincidencia.</p><p><b>Cohesión interna</b> (última columna): porcentaje de los votos de sus miembros que coincidieron con la mayoría de su bancada, en las mismas votaciones.</p><p>Las bancadas van de la más a la menos cohesionada.</p>')}
+      <p class="meta">Cada celda: cuántas veces la mayoría de la bancada de la fila votó como la de la columna. Última columna: cuán unida votó cada bancada.</p>
+      ${co.matriz}` : '<p class="meta">Todavía no hay votaciones sustantivas suficientes.</p>'}
       ${titulo('h2', 'Asistencia en cada llamado', `<p>Porcentaje de parlamentarios presentes en cada uno de los ${ina.n} llamados de asistencia del periodo (todas las sesiones); las licencias cuentan como no presentes.</p><p>El detalle se abre en el llamado con menos asistencia. ⚑ marca las bancadas con la mitad o más de sus miembros ausentes sin licencia: el registro no dice por qué, por eso se muestran la agenda y lo que se votó ese día.</p>`)}
       <p class="meta">Elige un punto (o usa las flechas) para ver quiénes faltaron, la agenda de la sesión y lo que se votó ese día.</p>
       ${ina.serie}      ${titulo('h2', 'Más inasistencias', '<p>Los quince parlamentarios con más ausencias en los llamados de asistencia del periodo. Las licencias se muestran aparte y no cuentan como ausencias.</p>')}

@@ -254,7 +254,93 @@
     }).join('');
     return `${titulo('h1', `${CAMARAS[c]}: parlamentarios`, '<p><b>Asistencia</b>: presentes sobre los llamados de asistencia en que figura (las licencias cuentan como no presentes; las constancias de asistencia del acta cuentan como presente).</p><p><b>Coincidencia</b>: votaciones en que votó como la mayoría del resto de su bancada, sobre las que votó Sí, No o Abstención.</p><p>Pulsa el título de una columna para ordenar por ella; otra vez, para invertir el orden. Quien no tiene datos va al final.</p>')}
       <div class="filtros"><input type="search" id="filtro-p" placeholder="Filtrar por nombre, bancada o región" aria-label="Filtrar parlamentarios"></div>
-      <div class="tabla"><table id="tabla-p"><thead><tr>${[['Nombre', 0, ''], ['Bancada', 1, ''], ['Distrito electoral', 2, ''], ['Asistencia', 3, 'n', 2], ['Coincidencia con su bancada', 4, 'n']].map(([t, k, cl, span]) => `<th class="${cl}"${span ? ` colspan="${span}"` : ''}${k ? '' : ' aria-sort="ascending"'}><button type="button" class="orden" data-orden="${k}">${t}<span aria-hidden="true"></span></button></th>`).join('')}</tr></thead><tbody>${filas}</tbody></table></div>`;
+      <div class="tabla"><table id="tabla-p" class="ordenable"><thead><tr>${[['Nombre', 0, ''], ['Bancada', 1, ''], ['Distrito electoral', 2, ''], ['Asistencia', 3, 'n', 2], ['Coincidencia con su bancada', 4, 'n']].map(([t, k, cl, span]) => `<th class="${cl}"${span ? ` colspan="${span}"` : ''}${k ? '' : ' aria-sort="ascending"'}><button type="button" class="orden" data-orden="${k}"${cl ? ' data-num' : ''}>${t}<span aria-hidden="true"></span></button></th>`).join('')}</tr></thead><tbody>${filas}</tbody></table></div>`;
+  }
+
+  // ---------- Comisiones ----------
+
+  const datosComisiones = {};
+  const cargarComisiones = (c) => (datosComisiones[c] = datosComisiones[c] || fetch(`datos/${c}-comisiones.json`, { cache: 'no-cache' })
+    .then((r) => { if (!r.ok) throw new Error('todavía no hay datos de comisiones'); return r.json(); }));
+  const hoyLima = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Lima' });
+  const MARCA = { A: 'asistió', L: 'licencia', J: 'inasistencia justificada', I: 'inasistencia injustificada', S: 'sin marca' };
+
+  function estadoSesion(s) {
+    const docs = !!(s.asis || s.acta || s.trans);
+    const programada = !docs && (s.f > hoyLima() || s.e === 'Convocada');
+    const etqs = [];
+    if (programada) etqs.push(`<span class="etq">${s.f > hoyLima() ? 'programada' : 'convocada'}</span>`);
+    else if (!docs) etqs.push('<span class="etq">sin documentos publicados</span>');
+    if (docs && !s.acta && !s.vot) etqs.push('<span class="etq aviso">sin acta ni votaciones publicadas</span>');
+    if (s.asis && s.leida === false) etqs.push('<span class="etq aviso">hoja de asistencia no legible</span>');
+    return { docs, programada, etqs: etqs.join('') };
+  }
+
+  function asistenciaComision(com) {
+    const leidas = com.sesiones.filter((s) => s.leida);
+    const pres = leidas.reduce((a, s) => a + s.pres, 0), tit = leidas.reduce((a, s) => a + s.tit, 0);
+    return { leidas: leidas.length, pres, tit };
+  }
+
+  const AYUDA_COMISIONES = `<p>Datos de las páginas de comisiones de la cámara: sesiones, documentos publicados y la hoja de asistencia («declaración jurada» o «constancia de asistencia») de cada sesión, leída automáticamente.</p>
+    <p><b>Asistencia</b>: sesiones en que el miembro figura como presente, sobre las sesiones con hoja legible en que figura como titular (presidente, vicepresidente, secretario o titular). Las licencias y las inasistencias justificadas cuentan como no presentes. Los suplentes solo cuentan cuando asistieron.</p>
+    <p><b>Sin acta ni votaciones publicadas</b>: la sesión tiene algún documento (asistencia o transcripción) pero la cámara no ha publicado su acta ni el registro de sus votaciones.</p>
+    <p><b>Hoja de asistencia no legible</b>: la hoja está publicada pero es una imagen escaneada o viene partida en varias páginas; se puede consultar en el PDF.</p>
+    <p>La Cámara de Diputados publica los documentos de cada sesión con cerca de un mes de retraso.</p>`;
+
+  async function comisiones(c, id) {
+    const [d, dc] = await Promise.all([cargar(c), cargarComisiones(c)]);
+    if (id) return comision(c, d, dc.comisiones.find((x) => x.id === id));
+    const filas = dc.comisiones.map((com) => {
+      const a = asistenciaComision(com), ses = com.sesiones.filter((s) => !estadoSesion(s).programada);
+      const sin = ses.filter((s) => { const e = estadoSesion(s); return e.docs && !s.acta && !s.vot; }).length;
+      const k = [com.nombre, ses.length, a.leidas, a.tit ? a.pres / a.tit : -1, sin];
+      return `<tr data-k="${esc(JSON.stringify(k))}"><td><a href="#/${c}/comisiones/${com.id}">${esc(com.nombre)}</a>${com.tipo.includes('especial') ? ' <span class="etq">especial</span>' : ''}</td>
+        <td class="n">${ses.length}</td><td class="n">${a.leidas}</td><td class="n">${pct(a.pres, a.tit)}</td><td class="n">${sin || '—'}</td></tr>`;
+    }).join('');
+    return `${titulo('h1', `${CAMARAS[c]}: comisiones`, AYUDA_COMISIONES)}
+      <p class="meta">${dc.comisiones.length} comisiones. Pulsa el título de una columna para ordenar por ella.</p>
+      <div class="tabla"><table class="ordenable"><thead><tr>${[['Comisión', 0], ['Sesiones', 1, 1], ['Con asistencia leída', 2, 1], ['Asistencia de titulares', 3, 1], ['Sin acta ni votaciones', 4, 1]].map(([t, k, num]) => `<th class="${num ? 'n' : ''}"${k ? '' : ' aria-sort="ascending"'}><button type="button" class="orden" data-orden="${k}"${num ? ' data-num' : ''}>${t}<span aria-hidden="true"></span></button></th>`).join('')}</tr></thead><tbody>${filas}</tbody></table></div>`;
+  }
+
+  function comision(c, d, com) {
+    if (!com) return noHay();
+    const persona = (id) => d.parlamentarios[d.idx[id]];
+    const tit = com.miembros.filter((m) => m.cargo !== 'Suplente' && persona(m.id));
+    const supl = com.miembros.filter((m) => m.cargo === 'Suplente' && m.supl && persona(m.id)).sort((x, y) => y.supl - x.supl);
+    const ORDEN_CARGO = ['Presidente', 'Vicepresidente', 'Secretario', 'Coordinador'];
+    const filas = tit.map((m) => {
+      const p = persona(m.id), a = m.n ? m.A / m.n : -1;
+      const k = [p.nombre, p.bancada, (ORDEN_CARGO.indexOf(m.cargo) + 5) % 5 + m.cargo, a, m.L, m.J, m.I];
+      return `<tr data-k="${esc(JSON.stringify(k))}"><td><a href="#/${c}/p/${m.id}">${esc(p.nombre)}</a></td><td><span class="punto" style="background:${d.color[p.bancada] || '#ccc'}"></span> ${esc(p.bancada)}</td><td>${esc(m.cargo)}</td>
+        <td class="n">${pct(m.A, m.n)} <span class="meta">(${m.A} de ${m.n})</span></td><td class="n">${m.L}</td><td class="n">${m.J}</td><td class="n">${m.I}${m.S ? ` <span class="meta" title="sin marca en la hoja">+${m.S}</span>` : ''}</td></tr>`;
+    }).join('');
+    const enlace = (u, t) => (u && /^https?:/.test(u) ? `<a href="${esc(u)}">${t}</a>` : '');
+    const sesiones = com.sesiones.map((s) => {
+      const e = estadoSesion(s);
+      const vot = s.vot === 'acuerdos' ? `<a href="${esc(com.url)}sesiones/">votaciones</a>` : s.vot && s.vot !== 'acta' ? enlace(s.vot, 'votaciones') : '';
+      const docs = [enlace(s.asis, 'asistencia'), enlace(s.acta, 'acta'), vot, enlace(s.trans, 'transcripción')].filter(Boolean).join(' · ');
+      const pres = s.leida ? ` · ${s.pres} de ${s.tit} titulares presentes${s.supl ? ` y ${s.supl} suplente${s.supl > 1 ? 's' : ''}` : ''}` : '';
+      return `<li>${e.etqs}<b>${esc(s.t || 'Sesión')}</b><br><span class="meta">${fecha(s.f)}${s.h ? ', ' + s.h : ''}${pres}${docs ? ' · ' + docs : ''}</span></li>`;
+    }).join('');
+    const a = asistenciaComision(com);
+    return `<p class="meta"><a href="#/${c}/comisiones">${CAMARAS[c]}: comisiones</a></p>
+      ${titulo('h1', esc(com.nombre), AYUDA_COMISIONES)}
+      <p class="meta">${com.sesiones.length} sesiones registradas · ${a.leidas} con hoja de asistencia leída · asistencia de titulares: ${pct(a.pres, a.tit)} · Fuente: <a href="${esc(com.url)}">página de la comisión</a></p>
+      <h2>Miembros (${tit.length})</h2>
+      ${tit.length ? `<p class="meta">Titulares según la hoja de asistencia más reciente en que figuran. Pulsa el título de una columna para ordenar.</p>
+      <div class="tabla"><table class="ordenable"><thead><tr>${[['Nombre', 0], ['Bancada', 1], ['Cargo', 2], ['Asistencia', 3, 1], ['Licencias', 4, 1], ['Inas. justificadas', 5, 1], ['Inas. injustificadas', 6, 1]].map(([t, k, num]) => `<th class="${num ? 'n' : ''}"${k ? '' : ' aria-sort="ascending"'}><button type="button" class="orden" data-orden="${k}"${num ? ' data-num' : ''}>${t}<span aria-hidden="true"></span></button></th>`).join('')}</tr></thead><tbody>${filas}</tbody></table></div>` : '<p>Todavía no hay hojas de asistencia legibles de esta comisión.</p>'}
+      ${supl.length ? `<p><b>Suplentes que asistieron</b>: ${supl.map((m) => `<a href="#/${c}/p/${m.id}">${esc(persona(m.id).nombre)}</a> (${m.supl})`).join(', ')}.</p>` : ''}
+      <h2>Sesiones (${com.sesiones.length})</h2><ul class="lista">${sesiones || '<li>Sin sesiones registradas.</li>'}</ul>`;
+  }
+
+  async function comisionesDe(d, m) {
+    let dc;
+    try { dc = await cargarComisiones(d.c); } catch { return ''; }
+    const suyas = dc.comisiones.map((com) => [com, com.miembros.find((x) => x.id === m.id)]).filter(([, x]) => x);
+    if (!suyas.length) return '';
+    return `${titulo('h2', 'Comisiones', '<p>Según las hojas de asistencia de las comisiones: cargo en la hoja más reciente en que figura y asistencia sobre las sesiones con hoja legible en que figura como titular. Las licencias cuentan como no presentes.</p>')}
+      <ul class="lista">${suyas.map(([com, x]) => `<li><a href="#/${d.c}/comisiones/${com.id}">${esc(com.nombre)}</a> <span class="etq">${esc(x.cargo)}</span><br><span class="meta">${x.cargo === 'Suplente' ? `asistió como suplente a ${x.supl} sesión${x.supl === 1 ? '' : 'es'}` : `asistió a ${x.A} de ${x.n} sesiones (${pct(x.A, x.n)})${x.L ? ` · ${x.L} con licencia` : ''}${x.J ? ` · ${x.J} inasistencia${x.J > 1 ? 's' : ''} justificada${x.J > 1 ? 's' : ''}` : ''}${x.I ? ` · ${x.I} inasistencia${x.I > 1 ? 's' : ''} injustificada${x.I > 1 ? 's' : ''}` : ''}`}</span></li>`).join('')}</ul>`;
   }
 
   // ---------- Ficha parlamentaria ----------
@@ -320,6 +406,7 @@
         <li><b>${ini.length}</b> iniciativas firmadas<span>proyectos de ley del periodo 2026–2031 con su firma, según el SPLEY · al ${leido(f.actualizado)}</span></li>
       </ul>
       <p class="meta">Fuente: actas de asistencia y votación de la cámara · <a href="#/${d.c}/estado">estado de los datos</a></p>
+      ${await comisionesDe(d, m)}
       ${titulo('h2', 'Bancada en cada periodo', '<p>Según la bancada impresa en cada acta; las fechas son las de la primera y la última acta con esa bancada.</p><p>La asistencia cuenta las licencias como no presentes. La coincidencia con su bancada compara su voto con la mayoría del resto de su bancada, solo en votaciones donde esa mayoría está definida.</p>')}
       <ol class="linea">${m.tramos.map((t) => `<li><span class="punto" style="background:${d.color[t.sigla] || '#ccc'}"></span> ${esc(nombreSigla(d, t.sigla))}: del ${fecha(t.desde)} al ${fecha(t.hasta)}</li>`).join('') || '<li>Sin registros.</li>'}</ol>
       <h2>Sus votaciones (${vots.length})</h2><div class="tabla"><table><thead><tr><th>Fecha</th><th>Asunto</th><th>Su voto</th><th>Mayoría de su bancada</th></tr></thead><tbody>${lista}</tbody></table></div>`;
@@ -818,7 +905,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261212a').then(({ montar }) => {
+    import('./coord3d.js?v=20261212b').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {
@@ -1065,7 +1152,7 @@
   function subnav(c, sec) {
     const nav = document.getElementById('sub');
     if (!c) { nav.hidden = true; return; }
-    const secciones = [['analisis', 'Análisis'], ['parlamentarios', 'Parlamentarios'], ['bancadas', 'Bancadas'], ['', 'Sesiones'], ['estado', 'Estado de los datos'], ['composicion', 'Composición']];
+    const secciones = [['analisis', 'Análisis'], ['parlamentarios', 'Parlamentarios'], ['bancadas', 'Bancadas'], ['comisiones', 'Comisiones'], ['', 'Sesiones'], ['estado', 'Estado de los datos'], ['composicion', 'Composición']];
     nav.innerHTML = `<div>${secciones.map(([k, t]) => `<a href="#/${c}${k ? '/' + k : ''}"${k === sec ? ' class="activo" aria-current="page"' : ''}>${t}</a>`).join('')}</div>`;
     nav.hidden = false;
   }
@@ -1089,6 +1176,7 @@
       else if (sec === 'p') html = await parlamentario(c, arg, modo);
       else if (sec === 'estado') html = await estado(c);
       else if (sec === 'bancadas') html = await bancadas(c, arg);
+      else if (sec === 'comisiones') html = await comisiones(c, arg);
       else if (sec === 'analisis') html = await analisis(c, arg, modo);
       else html = noHay();
     } catch (err) {
@@ -1106,10 +1194,10 @@
       const q = norm(filtro.value.trim());
       document.querySelectorAll('#tabla-p tbody tr').forEach((tr) => { tr.hidden = q && !tr.dataset.q.includes(q); });
     });
-    // Orden de la tabla de parlamentarios: textos de A a Z y cifras de mayor a menor al primer clic; otro clic invierte.
-    document.querySelectorAll('#tabla-p [data-orden]').forEach((b) => b.addEventListener('click', () => {
+    // Orden de las tablas (parlamentarios, comisiones): textos de A a Z y cifras de mayor a menor al primer clic; otro clic invierte.
+    document.querySelectorAll('table.ordenable [data-orden]').forEach((b) => b.addEventListener('click', () => {
       const th = b.parentElement, k = +b.dataset.orden, tbody = th.closest('table').tBodies[0];
-      const asc = th.getAttribute('aria-sort') ? th.getAttribute('aria-sort') === 'descending' : k < 3;
+      const asc = th.getAttribute('aria-sort') ? th.getAttribute('aria-sort') === 'descending' : !('num' in b.dataset);
       th.parentElement.querySelectorAll('th').forEach((x) => x.removeAttribute('aria-sort'));
       th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
       const filas = [...tbody.rows].map((tr) => [JSON.parse(tr.dataset.k), tr]);

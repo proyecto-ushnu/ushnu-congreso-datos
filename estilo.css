@@ -57,7 +57,10 @@ h1.asunto { font-size: 1.08rem; line-height: 1.45; font-weight: 650; }
 .etq-mapa { font: 700 13px system-ui, sans-serif; fill: var(--tinta); paint-order: stroke; stroke: #fff; stroke-width: 4px; }
 .eje { font: 12px system-ui, sans-serif; fill: var(--gris); }
 .matriz { width: auto; }
-.matriz td.celda { min-width: 64px; text-align: center; }
+.matriz td.celda { min-width: 64px; text-align: center; white-space: nowrap; }
+.matriz td.celda small { display: block; font-size: .78em; opacity: .85; }
+.matriz--miembros th:first-child { white-space: nowrap; text-align: left; }
+.matriz--miembros td.celda { min-width: 58px; }
 .barras { display: grid; gap: 6px; max-width: 760px; }
 .fila-barra { display: grid; grid-template-columns: minmax(160px, 260px) 1fr 70px; gap: 10px; align-items: center; font-size: .92rem; }
 .fila-barra b { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }

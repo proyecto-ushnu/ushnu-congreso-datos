@@ -215,3 +215,9 @@ a.sigla:hover { box-shadow: none; background: #f4f4f7; }
 @media (max-width: 600px) { [data-ina-vista] .fila-barra { grid-template-columns: 1fr 160px; } }
 .por-sesion .fila-barra { grid-template-columns: minmax(150px, 220px) 1fr 50px; }
 @media (max-width: 600px) { .por-sesion .fila-barra { grid-template-columns: 1fr 50px; } }
+th .orden { all: unset; cursor: pointer; display: inline-flex; gap: 4px; align-items: center; }
+th .orden:focus-visible { outline: 2px solid var(--azul, #1f2a68); outline-offset: 2px; border-radius: 3px; }
+th .orden span::after { content: '↕'; opacity: .35; font-size: .8em; }
+th[aria-sort="ascending"] .orden span::after { content: '↑'; opacity: 1; }
+th[aria-sort="descending"] .orden span::after { content: '↓'; opacity: 1; }
+th.n .orden { flex-direction: row-reverse; }

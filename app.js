@@ -248,12 +248,13 @@
     const d = await cargar(c);
     const filas = d.parlamentarios.slice().sort((a, b) => a.nombre.localeCompare(b.nombre)).map((m) => {
       const a = m.asis.n ? m.asis.p / m.asis.n : 0;
-      return `<tr data-q="${esc(norm(m.nombre + ' ' + m.bancada + ' ' + m.distrito))}"><td><a href="#/${c}/p/${m.id}">${esc(m.nombre)}</a></td><td>${m.bancada}</td><td>${esc(m.distrito)}</td>
+      const k = [m.nombre, m.bancada, m.distrito, m.asis.n ? a : -1, m.compar ? m.coinc / m.compar : -1];
+      return `<tr data-q="${esc(norm(m.nombre + ' ' + m.bancada + ' ' + m.distrito))}" data-k="${esc(JSON.stringify(k))}"><td><a href="#/${c}/p/${m.id}">${esc(m.nombre)}</a></td><td>${m.bancada}</td><td>${esc(m.distrito)}</td>
         <td class="n">${pct(m.asis.p, m.asis.n)}</td><td><div class="barra"><i style="width:${Math.round(a * 100)}%"></i></div></td><td class="n">${pct(m.coinc, m.compar)}</td></tr>`;
     }).join('');
-    return `${titulo('h1', `${CAMARAS[c]}: parlamentarios`, '<p><b>Asistencia</b>: presentes sobre los llamados de asistencia en que figura (las licencias cuentan como no presentes; las constancias de asistencia del acta cuentan como presente).</p><p><b>Coincidencia</b>: votaciones en que votó como la mayoría del resto de su bancada, sobre las que votó Sí, No o Abstención.</p>')}
+    return `${titulo('h1', `${CAMARAS[c]}: parlamentarios`, '<p><b>Asistencia</b>: presentes sobre los llamados de asistencia en que figura (las licencias cuentan como no presentes; las constancias de asistencia del acta cuentan como presente).</p><p><b>Coincidencia</b>: votaciones en que votó como la mayoría del resto de su bancada, sobre las que votó Sí, No o Abstención.</p><p>Pulsa el título de una columna para ordenar por ella; otra vez, para invertir el orden. Quien no tiene datos va al final.</p>')}
       <div class="filtros"><input type="search" id="filtro-p" placeholder="Filtrar por nombre, bancada o región" aria-label="Filtrar parlamentarios"></div>
-      <div class="tabla"><table id="tabla-p"><thead><tr><th>Nombre</th><th>Bancada</th><th>Distrito electoral</th><th class="n">Asistencia</th><th></th><th class="n">Coincidencia con su bancada</th></tr></thead><tbody>${filas}</tbody></table></div>`;
+      <div class="tabla"><table id="tabla-p"><thead><tr>${[['Nombre', 0, ''], ['Bancada', 1, ''], ['Distrito electoral', 2, ''], ['Asistencia', 3, 'n', 2], ['Coincidencia con su bancada', 4, 'n']].map(([t, k, cl, span]) => `<th class="${cl}"${span ? ` colspan="${span}"` : ''}${k ? '' : ' aria-sort="ascending"'}><button type="button" class="orden" data-orden="${k}">${t}<span aria-hidden="true"></span></button></th>`).join('')}</tr></thead><tbody>${filas}</tbody></table></div>`;
   }
 
   // ---------- Ficha parlamentaria ----------
@@ -817,7 +818,7 @@
       return;
     }
     caja.innerHTML = '<p class="meta">Cargando la vista 3D…</p>';
-    import('./coord3d.js?v=20261211l').then(({ montar }) => {
+    import('./coord3d.js?v=20261212a').then(({ montar }) => {
       if (!caja.isConnected) return;
       caja.innerHTML = '';
       const v3 = montar(caja, r.puntos.map(([i, x, y, z]) => ({ i, x, y, z })), {
@@ -1105,6 +1106,17 @@
       const q = norm(filtro.value.trim());
       document.querySelectorAll('#tabla-p tbody tr').forEach((tr) => { tr.hidden = q && !tr.dataset.q.includes(q); });
     });
+    // Orden de la tabla de parlamentarios: textos de A a Z y cifras de mayor a menor al primer clic; otro clic invierte.
+    document.querySelectorAll('#tabla-p [data-orden]').forEach((b) => b.addEventListener('click', () => {
+      const th = b.parentElement, k = +b.dataset.orden, tbody = th.closest('table').tBodies[0];
+      const asc = th.getAttribute('aria-sort') ? th.getAttribute('aria-sort') === 'descending' : k < 3;
+      th.parentElement.querySelectorAll('th').forEach((x) => x.removeAttribute('aria-sort'));
+      th.setAttribute('aria-sort', asc ? 'ascending' : 'descending');
+      const filas = [...tbody.rows].map((tr) => [JSON.parse(tr.dataset.k), tr]);
+      const cmp = (x, y) => (typeof x === 'number' ? x - y : x.localeCompare(y, 'es'));
+      filas.sort(([x], [y]) => ((x[k] === -1) - (y[k] === -1)) || (asc ? 1 : -1) * cmp(x[k], y[k]) || x[0].localeCompare(y[0], 'es'));
+      filas.forEach(([, tr]) => tbody.appendChild(tr));
+    }));
     // Cambiar de ventana, de modo o de tramo no mueve la página; cambiar de vista sí.
     const vista = sec === 'analisis' || sec === 'composicion' ? c + sec : sec === 'p' ? c + 'p' + arg : location.hash.replace(/\/(voto|bancada)$/, '');
     if (vista !== ultimaVista) { window.scrollTo(0, 0); app.focus({ preventScroll: true }); }
